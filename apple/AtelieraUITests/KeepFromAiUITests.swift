@@ -8,6 +8,8 @@ final class KeepFromAiUITests: XCTestCase {
   func testClosingARoomShowsOnItsNotesAndANoteCanBeClosedAlone() {
     let app = XCUIApplication()
     app.launchEnvironment["ATELIERA_UITEST"] = "1"
+    app.launchEnvironment["ATELIERA_UITEST_NOW"] = "2026-03-20T09:30:00Z"
+    app.launchEnvironment["ATELIERA_UITEST_TIME_ZONE"] = "Europe/London"
     app.launch()
     capture("An invented afternoon.", in: app)
 
@@ -58,6 +60,8 @@ final class KeepFromAiUITests: XCTestCase {
   private func roomHeights(textSize: String) -> [String: CGFloat] {
     let app = XCUIApplication()
     app.launchEnvironment["ATELIERA_UITEST"] = "1"
+    app.launchEnvironment["ATELIERA_UITEST_NOW"] = "2026-03-20T09:30:00Z"
+    app.launchEnvironment["ATELIERA_UITEST_TIME_ZONE"] = "Europe/London"
     app.launchArguments = ["-UIPreferredContentSizeCategoryName", textSize]
     app.launch()
     AppScreens.tab(app, .today)

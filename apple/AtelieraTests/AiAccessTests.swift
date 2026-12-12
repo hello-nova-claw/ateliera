@@ -50,6 +50,16 @@ final class AiAccessTests: XCTestCase {
     }
   }
 
+  // Details explains why a note is kept, so it must not blame a room for a broken file.
+  func testWhyANoteIsKept() {
+    let closed = closing("inbox")
+    XCTAssertNil(closed.closure(of: note("ask", rooms: ["wisdom-garden"])))
+    XCTAssertEqual(closed.closure(of: note("ask", rooms: ["inbox"])), .room)
+    XCTAssertEqual(closed.closure(of: note("never", rooms: ["inbox"])), .note)
+    XCTAssertEqual(AiAccessConfig.unreadable.closure(of: note("ask")), .unreadable)
+    XCTAssertEqual(AiAccessConfig.unreadable.closure(of: note("never")), .note)
+  }
+
   // A closed room covers every note the person sees in it, however the note got there.
   func testAClosedLandscapeCoversEveryNoteOnItsBoard() {
     var anchored = note("ask", rooms: ["inbox"])
@@ -80,6 +90,29 @@ final class AiAccessTests: XCTestCase {
     XCTAssertTrue(closing("identity-studio").mayRead(onFoyer))
   }
 
+  // These rooms show a note by its type, whatever its `rooms` says.
+  func testAClosedRoomCoversTheNotesItShowsByType() {
+    var plain = note("ask", rooms: ["inbox"])
+    plain.semanticType = "growth"
+    var reflection = plain
+    reflection.semanticType = "reflection"
+    var celebration = plain
+    celebration.semanticType = "celebration"
+    var possibility = plain
+    possibility.semanticType = "uncharted"
+    var season = plain
+    season.cardType = "season"
+    for (room, subject) in [
+      ("reflection-garden", reflection), ("reflection-garden", celebration),
+      ("uncharted", possibility), ("current-season", season),
+    ] {
+      let name = "\(room): \(subject.semanticType) \(subject.cardType)"
+      XCTAssertTrue(closing(room).mayRead(plain), name)
+      XCTAssertFalse(closing(room).mayRead(subject), name)
+      XCTAssertTrue(closing("wisdom-garden").mayRead(subject), name)
+    }
+  }
+
   // Every destination a capture can go to has a switch that closes it.
   func testClosingEveryRoomClosesEveryCaptureDestination() {
     let destinations: [CaptureDestination] =
@@ -92,6 +125,7 @@ final class AiAccessTests: XCTestCase {
     for destination in destinations {
       var subject = note("ask", rooms: destination.metadata.rooms)
       subject.cardType = destination.metadata.cardType
+      subject.semanticType = destination.metadata.semanticType
       XCTAssertFalse(everyRoom.mayRead(subject), "\(destination)")
     }
   }
@@ -193,6 +227,59 @@ final class AiAccessTests: XCTestCase {
 
     XCTAssertTrue(access.startAgain())
     XCTAssertEqual(access.config.neverRooms, AiAccessStore.rooms.map(\.key).sorted())
+  }
+
+  // A newer app's list, or one damaged past reading as text, must not be lost.
+  func testStartingAgainKeepsACopyOfTheFileItReplaces() throws {
+    for bytes in [Data("{\"version\":2}".utf8), Data([0xFF, 0x00, 0x7B])] {
+      let (dir, store) = try openStore()
+      defer { try? FileManager.default.removeItem(at: dir) }
+      let file = dir.appendingPathComponent(AiAccessConfig.path)
+      let folder = file.deletingLastPathComponent()
+      try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+      try bytes.write(to: file)
+      let access = AiAccessStore(store: store)
+      XCTAssertEqual(access.config, .unreadable)
+
+      XCTAssertTrue(access.startAgain())
+      XCTAssertEqual(access.config.neverRooms, AiAccessStore.rooms.map(\.key).sorted())
+      let copies = try FileManager.default.contentsOfDirectory(atPath: folder.path)
+        .filter { $0 != file.lastPathComponent }
+      XCTAssertEqual(copies.count, 1)
+      let copy = try XCTUnwrap(copies.first)
+      XCTAssertEqual(try Data(contentsOf: folder.appendingPathComponent(copy)), bytes)
+      XCTAssertEqual(PortableManifest.disposition(".studio/config/\(copy)"), .include)
+
+      // The same damage again reuses the copy rather than failing on it.
+      try bytes.write(to: file)
+      XCTAssertTrue(access.startAgain())
+      XCTAssertTrue(access.config.readable)
+    }
+  }
+
+  func testStartingAgainLeavesAListThatHasBecomeReadable() throws {
+    let (dir, store) = try openStore()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let file = dir.appendingPathComponent(AiAccessConfig.path)
+    _ = store.writeRawFile(
+      path: AiAccessConfig.path, text: "{", expectedHash: nil, createNew: true)
+    let access = AiAccessStore(store: store)
+    try Data(AiAccessConfig.serialize(["inbox"]).utf8).write(to: file)
+
+    XCTAssertTrue(access.startAgain())
+    XCTAssertEqual(access.config.neverRooms, ["inbox"])
+  }
+
+  func testStartingAgainAfterTheFileHasGoneClosesEveryRoom() throws {
+    let (dir, store) = try openStore()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    XCTAssertTrue(AiAccessStore(store: store).startAgain())
+    XCTAssertEqual(
+      AiAccessStore(store: store).config.neverRooms, AiAccessStore.rooms.map(\.key).sorted())
+  }
+
+  func testStartingAgainWithNoVaultFails() {
+    XCTAssertFalse(AiAccessStore(store: VaultStore(discovering: false)).startAgain())
   }
 
   func testEveryRoomThatHoldsNotesIsOfferedOnce() {

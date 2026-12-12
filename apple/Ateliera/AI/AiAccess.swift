@@ -18,10 +18,17 @@ struct AiAccessConfig: Equatable {
   ///
   /// True is a ceiling, not consent: `ask` and `selected` notes still need the person to
   /// hand them over each time.
-  func mayRead(_ note: StudioNote) -> Bool {
-    guard readable, !note.privacy.keptFromAi else { return false }
+  func mayRead(_ note: StudioNote) -> Bool { closure(of: note) == nil }
+
+  /// What keeps a note from AI: its own mark, a list that can't be read, or a closed room.
+  enum Closure { case note, unreadable, room }
+
+  /// Why this note is kept from AI, or nil when nothing keeps it.
+  func closure(of note: StudioNote) -> Closure? {
+    if note.privacy.keptFromAi { return .note }
+    guard readable else { return .unreadable }
     let closed = Set(neverRooms.map(Self.canonicalRoom))
-    return closed.isDisjoint(with: Self.roomsShowing(note))
+    return closed.isDisjoint(with: Self.roomsShowing(note)) ? nil : .room
   }
 
   /// Whether this room is closed, whichever of its keys the file uses.
@@ -39,6 +46,9 @@ struct AiAccessConfig: Equatable {
     var rooms = Set(note.rooms.map(canonicalRoom))
     if note.landscapeAnchor != nil, !note.lifeAreas.isEmpty { rooms.insert("landscape") }
     if note.cardType == "identity", rooms.contains("foyer") { rooms.insert("identity-studio") }
+    if ReflectionProjection.belongs(note) { rooms.insert("reflection-garden") }
+    if UnchartedProjection.belongs(note) { rooms.insert("uncharted") }
+    if note.cardType == "season" { rooms.insert("current-season") }
     return rooms
   }
 
@@ -82,7 +92,7 @@ extension NotePrivacy {
 }
 
 // Reads and writes the room list in the vault, where every app that opens it can see it.
-@Observable final class AiAccessStore {
+@MainActor @Observable final class AiAccessStore {
   private(set) var config: AiAccessConfig = .unreadable
   @ObservationIgnored private let store: VaultStore
   @ObservationIgnored private var revision: String?
@@ -127,11 +137,31 @@ extension NotePrivacy {
   }
 
   /// Replaces a list that can't be read with one that closes every room, so nothing opens
-  /// without the person choosing it.
+  /// without the person choosing it. The old file is copied beside it in the same batch,
+  /// byte for byte: revisions don't cover `.studio`, and it may be a newer app's list.
   @discardableResult
   func startAgain() -> Bool {
     load()
-    return write(Self.rooms.map(\.key).sorted())
+    let everyRoom = Self.rooms.map(\.key).sorted()
+    guard let bytes = store.readFileBytes(path: AiAccessConfig.path) else {
+      return write(everyRoom)
+    }
+    // It may have arrived whole, through iCloud or another app, since the person looked.
+    guard !config.readable else { return true }
+    let hash = VaultExporter.sha256Hex(bytes)
+    let copyPath = ".studio/config/ai-access-unreadable-\(hash.prefix(12)).json"
+    var writes = [
+      BatchWrite(
+        path: AiAccessConfig.path, bytes: Data(AiAccessConfig.serialize(everyRoom).utf8),
+        expectedHash: hash, expectedMissing: false)
+    ]
+    if store.readFileBytes(path: copyPath) != bytes {
+      writes.append(
+        BatchWrite(path: copyPath, bytes: bytes, expectedHash: nil, expectedMissing: true))
+    }
+    let saved = store.writeBatch(expectedRevision: store.currentRevision(), writes: writes)
+    load()
+    return saved
   }
 
   private func write(_ rooms: [String]) -> Bool {

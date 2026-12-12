@@ -11,6 +11,7 @@ const note = (aiAccess: string, rooms: string[] = []) => ({
   lifeAreas: [] as string[],
   landscapeAnchor: undefined as string | undefined,
   cardType: 'capture',
+  semanticType: 'reflection',
   privacy: { aiAccess },
 });
 
@@ -77,6 +78,21 @@ describe('a closed room', () => {
     const onFoyer = note('ask', ['foyer']);
     expect(aiMayRead({ ...onFoyer, cardType: 'identity' }, closed)).toBe(false);
     expect(aiMayRead({ ...onFoyer, cardType: 'season' }, closed)).toBe(true);
+  });
+
+  // These rooms show a note by its type, whatever its `rooms` says.
+  it.each([
+    ['reflection-garden', { semanticType: 'reflection' }],
+    ['reflection-garden', { semanticType: 'celebration' }],
+    ['uncharted', { semanticType: 'uncharted' }],
+    ['current-season', { cardType: 'season' }],
+  ])('closes %s for a note it shows by type: %o', (room, type) => {
+    const subject = { ...note('ask', ['inbox']), semanticType: 'growth' };
+    expect(aiMayRead(subject, closing(room))).toBe(true);
+    expect(aiMayRead({ ...subject, ...type }, closing(room))).toBe(false);
+    expect(aiMayRead({ ...subject, ...type }, closing('wisdom-garden'))).toBe(
+      true,
+    );
   });
 });
 
