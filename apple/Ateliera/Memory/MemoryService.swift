@@ -26,13 +26,20 @@ struct MemoryAccount: Codable, Equatable {
     self.key = secret
   }
 
-  /// The part of the address people recognise.
-  var host: String { server.host ?? server.absoluteString }
+  var address: String { Self.address(of: server) }
+
+  /// The whole address without its "https://", so what is shown says exactly where.
+  static func address(of server: URL) -> String {
+    guard let host = server.host else { return server.absoluteString }
+    let port = server.port.map { ":\($0)" } ?? ""
+    let path = server.path == "/" ? "" : server.path
+    return host + port + path
+  }
 }
 
 // Keeps the key out of anything that prints a connection.
 extension MemoryAccount: CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
-  var description: String { "MemoryAccount(\(host))" }
+  var description: String { "MemoryAccount(\(address))" }
   var debugDescription: String { description }
   var customMirror: Mirror { Mirror(self, children: []) }
 }
@@ -71,7 +78,7 @@ enum MemoryError: Error, Equatable {
   case recordNotSaved
   case mayHaveArrived
   case connectionNotSaved
-  case sharedElsewhere(host: String, workspace: String)
+  case sharedElsewhere(address: String, workspace: String)
 
   var message: String {
     switch self {
@@ -108,10 +115,11 @@ enum MemoryError: Error, Equatable {
           "Something went wrong on the way. The entry may have arrived, so it's listed as shared.")
     case .connectionNotSaved:
       return String(localized: "Ateliera couldn't save the connection on this device.")
-    case .sharedElsewhere(let host, let workspace):
+    case .sharedElsewhere(let address, let workspace):
       return String(
         localized:
-          "This was shared with \(workspace) on \(host). Connect to that workspace to remove it.")
+          "This was shared with \(workspace) on \(address). Connect to that workspace to remove it."
+      )
     }
   }
 }

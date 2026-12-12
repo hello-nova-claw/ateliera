@@ -34,7 +34,8 @@ Ateliera is a private journal for designing a life from the inside out. It ships
   - **Desktop:** the vault is a folder on disk, written by the Rust host.
 - **Sync.** None of the app's own. If the user puts the vault in iCloud Drive, Apple syncs it.
 - **Rhythm.** Seasons, moon and natal chart are computed on the device (Meeus). The cycle comes from HealthKit (menstrual flow, read only) and stays in memory.
-- **AI.** Foundation Models on the device words the micro-season. Its input is never journal, cycle or birth data, and its output is never written into a note. It is on by default until #280; no other AI or memory service is connected yet (#279, #280). The rules are in section 5 of `docs/design.md`.
+- **AI.** Foundation Models on the device words the micro-season. Its input is never journal, cycle or birth data, and its output is never written into a note. It is on by default until #280, which lets people connect their own model. The rules are in section 5 of `docs/design.md`.
+- **Memory.** A person can connect their own Honcho workspace (`Ateliera/Memory/`) and share one entry at a time, after a preview. `HonchoMemory.swift` is the only Apple file allowed to use the network. Notes kept from AI (`Ateliera/AI/`) are never sent.
 - **Lock.** None yet (#133).
 - **Notifications.** None.
 - **Widgets.** Season and moon only. The App Intent says the same.

@@ -10,7 +10,17 @@ struct SharedEntry: Codable, Equatable, Identifiable {
   let sharedAt: String
 
   var id: String { session }
-  var host: String { server.host ?? server.absoluteString }
+  var address: String { MemoryAccount.address(of: server) }
+
+  static func newSession() -> String { "ateliera-\(UUID().uuidString.lowercased())" }
+
+  /// Whether Ateliera named this copy. The record is a vault file, so an import or another
+  /// app can change it, and this name goes into the address of a delete.
+  var isOurs: Bool {
+    let prefix = "ateliera-"
+    return session.hasPrefix(prefix)
+      && UUID(uuidString: String(session.dropFirst(prefix.count))) != nil
+  }
 
   func isIn(_ account: MemoryAccount?) -> Bool {
     server == account?.server && workspace == account?.workspace
@@ -26,12 +36,13 @@ enum ShareRecord {
     var shared: [SharedEntry]
   }
 
-  /// Nil when the text isn't a list this version can read.
+  /// Nil when the text isn't a list this version can read. Leaves out anything Ateliera
+  /// didn't name itself.
   static func parse(_ text: String) -> [SharedEntry]? {
     guard let stored = try? JSONDecoder().decode(Stored.self, from: Data(text.utf8)),
       stored.version == 1
     else { return nil }
-    return stored.shared
+    return stored.shared.filter(\.isOurs)
   }
 
   static func serialize(_ shared: [SharedEntry]) -> String? {

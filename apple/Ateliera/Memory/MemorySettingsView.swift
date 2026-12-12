@@ -135,9 +135,10 @@ private struct ConnectMemoryRows: View {
   private func findNames() async {
     problem = nil
     guard let entered = MemoryAccount(server: server, workspace: workspace, key: key) else {
-      problem = String(
-        localized:
-          "Check the server and the workspace. The server's address has to start with https://")
+      problem = announced(
+        String(
+          localized:
+            "Check the server and the workspace. The server's address has to start with https://"))
       return
     }
     working = true
@@ -145,10 +146,11 @@ private struct ConnectMemoryRows: View {
     do {
       let found = try await memory.names(in: entered)
       guard found.count > 1 else {
-        problem = String(
-          localized:
-            "That workspace needs a name for you and one for an agent before you can share with it."
-        )
+        problem = announced(
+          String(
+            localized:
+              "That workspace needs a name for you and one for an agent before you can share with it."
+          ))
         return
       }
       names = found
@@ -156,7 +158,7 @@ private struct ConnectMemoryRows: View {
       agents = []
       account = entered
     } catch {
-      problem = memoryMessage(error)
+      problem = announced(memoryMessage(error))
     }
   }
 
@@ -167,7 +169,7 @@ private struct ConnectMemoryRows: View {
           account: account, person: person, agents: agents.subtracting([person]).sorted()))
       key = ""
     } catch {
-      problem = memoryMessage(error)
+      problem = announced(memoryMessage(error))
     }
   }
 }
@@ -181,7 +183,7 @@ private struct ConnectedMemoryRows: View {
 
   var body: some View {
     Section {
-      LabeledContent("Server", value: connection.account.host)
+      LabeledContent("Server", value: connection.account.address)
       LabeledContent("Workspace", value: connection.account.workspace)
       LabeledContent("You are", value: connection.person)
       LabeledContent("Agents", value: connection.agents.formatted(.list(type: .and)))
@@ -195,7 +197,7 @@ private struct ConnectedMemoryRows: View {
           "Disconnect your memory?", isPresented: $confirming, titleVisibility: .visible
         ) {
           Button("Disconnect", role: .destructive) {
-            do { try memory.disconnect() } catch { problem = memoryMessage(error) }
+            do { try memory.disconnect() } catch { problem = announced(memoryMessage(error)) }
           }
         } message: {
           Text(
@@ -216,6 +218,7 @@ private struct SharedEntryRows: View {
   let store: VaultStore
   @State private var working = false
   @State private var problem: String?
+  @State private var forgetting: SharedEntry?
 
   var body: some View {
     if let shared = memory.shared {
@@ -228,12 +231,40 @@ private struct SharedEntryRows: View {
             .disabled(working)
             .accessibilityLabel("Stop sharing \(title(copy))")
             .accessibilityIdentifier("memory-stop-sharing")
+          if !copy.isIn(memory.connection?.account) { forgetButton(copy) }
         }
       }
     } else {
       Text(MemoryError.recordUnreadable.message)
     }
     if let problem { Text(problem) }
+  }
+
+  /// For a memory that may be gone, where stopping can't be confirmed.
+  private func forgetButton(_ copy: SharedEntry) -> some View {
+    Button("Remove from this list") { forgetting = copy }
+      .buttonStyle(.bordered).tint(theme.inkStrong)
+      .disabled(working)
+      .accessibilityLabel("Remove \(title(copy)) from this list")
+      .accessibilityIdentifier("memory-forget")
+      .confirmationDialog(
+        "Remove it from this list?",
+        isPresented: Binding(
+          get: { forgetting == copy }, set: { if !$0 { forgetting = nil } }),
+        titleVisibility: .visible
+      ) {
+        Button("Remove from this list", role: .destructive) {
+          do { try memory.forget(copy) } catch {
+            problem = announced(memoryMessage(error))
+          }
+        }
+      } message: {
+        Text(
+          """
+          This doesn't delete the entry from \(copy.workspace) on \(copy.address). You won't be \
+          able to delete it there from Ateliera afterwards.
+          """)
+      }
   }
 
   private func title(_ copy: SharedEntry) -> String {
@@ -246,8 +277,14 @@ private struct SharedEntryRows: View {
     working = true
     defer { working = false }
     problem = nil
-    do { try await memory.stopSharing(copy) } catch { problem = memoryMessage(error) }
+    do { try await memory.stopSharing(copy) } catch { problem = announced(memoryMessage(error)) }
   }
+}
+
+/// Speaks a message as it appears, for someone who can't see it.
+@MainActor func announced(_ message: String) -> String {
+  AccessibilityNotification.Announcement(message).post()
+  return message
 }
 
 func memoryMessage(_ error: Error) -> String {

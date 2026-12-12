@@ -95,9 +95,13 @@ final class HonchoMemory: MemoryService {
     to account: MemoryAccount
   ) async throws -> Data {
     // The account's own check, again: this is the last line before the network.
-    guard account.server.scheme?.lowercased() == "https" else { throw MemoryError.unreachable }
+    // A name such as ".." would turn one address into another.
+    let parts = ["v3", "workspaces", account.workspace] + path
+    guard account.server.scheme?.lowercased() == "https", parts.allSatisfy(Self.isName) else {
+      throw MemoryError.unreachable
+    }
     var url = account.server
-    for part in ["v3", "workspaces", account.workspace] + path { url.append(component: part) }
+    for part in parts { url.append(component: part) }
     if !query.isEmpty { url.append(queryItems: query) }
 
     var request = URLRequest(url: url)
@@ -122,6 +126,10 @@ final class HonchoMemory: MemoryService {
     guard let http = reply.response as? HTTPURLResponse else { throw MemoryError.unexpectedReply }
     if let problem = Self.problem(status: http.statusCode) { throw problem }
     return reply.data
+  }
+
+  private static func isName(_ part: String) -> Bool {
+    part.range(of: #"\A[A-Za-z0-9_-]+\z"#, options: .regularExpression) != nil
   }
 
   private static func problem(status: Int) -> MemoryError? {

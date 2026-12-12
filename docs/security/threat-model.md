@@ -174,6 +174,7 @@ Added 12 December 2026, for #279. The Apple app can send one entry at a time to 
 | The server passes the entry on, or the connection is read | HTTPS only, with the system's certificate checks. Redirects are refused. No cookies, cache or stored credentials. |
 | The server's reply attacks the app | The reply is decoded to a list of names, or ignored. Its error text is never shown. At most ten pages of names are read. |
 | An entry is out there unlisted | It goes on the record before it is sent, and comes off only when the service confirms the delete or it can't have arrived. |
+| A changed record, for example from an import, makes a delete remove something else | Only copies named by Ateliera (`ateliera-` and a UUID) are read from the record, and a request with any other kind of name in its address isn't sent. |
 | A delete looks done when it isn't | A copy can only be deleted through the workspace it went to. |
 
 **Residual risks:** the service can keep what it concluded from a deleted entry, and deletes in the background. Anyone with a key to the workspace can read what was shared. A person may connect a server that isn't what they think it is. The record in the vault shows which notes were shared and where, to anyone who can read the vault.

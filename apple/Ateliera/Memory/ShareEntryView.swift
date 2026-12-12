@@ -28,7 +28,11 @@ struct ShareEntryView: View {
           if let done {
             Text(done).accessibilityIdentifier("share-done")
           } else {
-            if let entry { preview(entry) } else { Text(MemoryError.keptFromAi.message) }
+            if let entry {
+              preview(entry)
+            } else {
+              Text("There's nothing to send. This entry is kept from AI, or it has no text.")
+            }
             if let copy = memory.current(noteId) { alreadyShared(copy) }
             if let problem { Text(problem).accessibilityIdentifier("share-problem") }
           }
@@ -69,7 +73,7 @@ struct ShareEntryView: View {
       }
     }
     Section {
-      LabeledContent("Server", value: connection.account.host)
+      LabeledContent("Server", value: connection.account.address)
       LabeledContent("Workspace", value: connection.account.workspace)
       LabeledContent("From", value: connection.person)
       LabeledContent("Agents", value: connection.agents.formatted(.list(type: .and)))
@@ -112,12 +116,9 @@ struct ShareEntryView: View {
     Task {
       do {
         try await work()
-        done = success
-        AccessibilityNotification.Announcement(success).post()
+        done = announced(success)
       } catch {
-        let message = memoryMessage(error)
-        problem = message
-        AccessibilityNotification.Announcement(message).post()
+        problem = announced(memoryMessage(error))
       }
       working = false
     }

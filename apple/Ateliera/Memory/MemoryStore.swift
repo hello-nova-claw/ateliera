@@ -55,7 +55,11 @@ import Observation
 
   // MARK: - Sharing
 
+  /// Reads the record, and the connection if the keychain couldn't be read at launch.
   func loadRecord() {
+    if connection == nil, defaults.bool(forKey: Self.connectedKey) {
+      connection = try? vault.read()
+    }
     revision = nil
     guard let raw = store.readRawFile(path: ShareRecord.path) else {
       // A file that exists but won't read isn't an empty list.
@@ -86,7 +90,7 @@ import Observation
 
     // On the record before it is sent, so nothing can be out there unlisted.
     let copy = SharedEntry(
-      noteId: saved.note.id, session: "ateliera-\(UUID().uuidString.lowercased())",
+      noteId: saved.note.id, session: SharedEntry.newSession(),
       server: connection.account.server, workspace: connection.account.workspace,
       sharedAt: NoteFactory.utcTimestamp())
     try updateRecord { [copy] + $0 }
@@ -111,9 +115,15 @@ import Observation
   /// confirm it, the record still says the entry is shared.
   func stopSharing(_ copy: SharedEntry) async throws {
     guard let account = connection?.account, copy.isIn(account) else {
-      throw MemoryError.sharedElsewhere(host: copy.host, workspace: copy.workspace)
+      throw MemoryError.sharedElsewhere(address: copy.address, workspace: copy.workspace)
     }
     try await service.delete(copy.session, from: account)
+    try updateRecord { $0.filter { $0.session != copy.session } }
+  }
+
+  /// Takes a copy off the record without deleting it, for a memory the person can no
+  /// longer reach.
+  func forget(_ copy: SharedEntry) throws {
     try updateRecord { $0.filter { $0.session != copy.session } }
   }
 

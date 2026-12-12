@@ -1117,7 +1117,8 @@ private struct NoteEditView: View {
 
   // A note kept from AI offers nothing, unless a copy already shared can be taken back.
   private var canShare: Bool {
-    memory.connection != nil && (aiAccess.mayRead(note) || memory.current(note.id) != nil)
+    memory.connection != nil
+      && (aiAccess.mayRead(note) && canSave || memory.current(note.id) != nil)
   }
 
   var body: some View {
@@ -1257,7 +1258,7 @@ private struct NoteEditView: View {
       loadExistingCover()
       checkForDraft()
       aiAccess = AiAccessStore(store: store).config
-      if memory.connection != nil { memory.loadRecord() }
+      memory.loadRecord()
     }
     .onChange(of: coverItem) { importPickedCover() }
     .onChange(of: note.body) { autosaveDraft() }

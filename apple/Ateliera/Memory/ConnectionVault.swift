@@ -8,8 +8,8 @@ protocol ConnectionVault {
   func delete() throws
 }
 
-// The connection, key included, as one keychain item. It never syncs, never leaves this
-// device in a backup, and can't be read while the device is locked.
+// The connection, key included, as one keychain item. It never syncs, can't be restored
+// to another device from a backup, and can't be read while the device is locked.
 struct KeychainConnectionVault: ConnectionVault {
   struct Failure: Error { let status: OSStatus }
 

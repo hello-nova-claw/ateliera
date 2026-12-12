@@ -49,7 +49,7 @@ Last checked against the code: 27 October 2026. The sections on the user's own m
 | Cycle (from Health) | Memory only. Never written. | n/a | `Ateliera/Rhythm/HealthCycleSource.swift`, `Ateliera/RootView.swift`, `Ateliera/Rhythm/RhythmBadgeSheet.swift` |
 | Export ZIP | `tmp/Ateliera-backup.zip`, written with `Data.write` and never deleted. Gap: #36. | None | `Ateliera/DataManagement/ExportView.swift` |
 
-- **Keychain:** the memory connection only. The keychain outlives the app, so a new install deletes a connection an earlier one left. It is never in the vault, an export, an error message or a device backup.
+- **Keychain:** the memory connection only. The keychain outlives the app, so a new install deletes a connection an earlier one left. It is never in the vault, an export or an error message. It doesn't sync, and a device backup can restore it only to the same device.
 - **Database:** none. There is no SwiftData, Core Data or SQLite.
 - **App group:** none.
 - **Backups:** nothing is excluded from device backup, so `UserDefaults` and the app container go into iCloud or computer backups when the user has those turned on.
@@ -106,7 +106,7 @@ The location permission text says location "stays on your device". That is wrong
 - **Never sent by the app:** tags, rooms, attachments, other frontmatter, the note's ID, cycle data, birth data, the home place, or anything about the device. If the user has written about those things in the entry, they are in its text, which the preview shows.
 - **Kept from AI.** A note or room kept from AI can't be shared. The app checks when it makes the preview and again, on the saved note, when the user confirms.
 - **In transit.** HTTPS only, and redirects are refused, so an entry can't be passed to another address. No cookies, cache or stored responses.
-- **Taking it back.** Each shared entry is a separate session in Honcho, so "Stop sharing" can delete it there. Honcho deletes in the background, and may keep what it had already concluded from the entry. The app says so before the user sends. If the delete fails, the entry stays on the record as shared.
+- **Taking it back.** Each shared entry is a separate session in Honcho, so "Stop sharing" can delete it there. Honcho deletes in the background, and may keep what it had already concluded from the entry. The app says so before the user sends. If the delete fails, the entry stays on the record as shared. An entry shared with a workspace that isn't connected now can be taken off the list, and the app says that doesn't delete it there.
 - **Once shared,** an entry is held by that server under its own terms. Other agents in the same workspace may be able to find it.
 - **Disconnecting** deletes the keychain item. It doesn't delete what was shared.
 
