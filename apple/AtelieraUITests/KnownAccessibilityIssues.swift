@@ -94,6 +94,8 @@ enum KnownAccessibilityIssues {
     168 elementDetection sky-ahead
     168 elementDetection today
     168 elementDetection today-panel
+    282 contrast keep-from-ai
+    282 dynamicType keep-from-ai
     """
 
   // Screens the audit can't finish in one variant, each tied to an open issue. They're

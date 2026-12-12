@@ -87,6 +87,17 @@ Rejected: CloudKit and any backend. The vault is a folder of files, so the user 
 
 The Apple app reads menstrual flow from Health, works out the cycle in memory, and writes nothing to Health or to the vault. App Review Guideline 5.1.3 forbids storing personal health information in iCloud. A vault can live in iCloud Drive, so Health data must never enter it. Rejected: logging periods inside the Apple app, and caching the derived cycle. The web app's typed-in cycle dates are an open question (#151).
 
+### What any AI may read: the stricter mark wins
+
+Two marks keep notes from any AI, on the device or off it, and from any memory service. Both live in the vault, so every app and tool that opens it can honour them.
+
+- A note's own `privacy.ai_access`. `never` keeps it out. `ask`, `selected` and `scoped` let the person hand it over; none of them is consent by itself. `ask` is the default.
+- The rooms in `.studio/config/ai-access.json`, under `neverRooms`. A room listed there keeps out every note the person sees in it, whatever the note says. That includes a note a room shows because of its type, such as a reflection in the Reflection Garden, or because of its life area and anchor, as the Landscape does. A note that another room's card only links to isn't in that room. With no file, no room is closed.
+
+A mark the app doesn't recognise, or a file it can't read, counts as closed. Starting the room list again closes every room and keeps the old file beside the new one as `ai-access-unreadable-<hash>.json`, because revisions don't cover `.studio`. Cycle data, birth data and the home place are never given, whatever the marks say. The rule is `aiMayRead` in `packages/domain/src/ai-access.ts`, golden-matched by `AiAccessConfig.mayRead` in the Apple app.
+
+Rejected: a new `ai: private` key, because it could contradict the one every note already has. Also rejected: letting a note's mark open it inside a closed room, because closing a room should need no second check. Decided in #189.
+
 ### No medical or contraceptive features
 
 Rejected: fertility windows, ovulation prediction as a feature, and contraception support. These need medical-device standards the app does not meet, and wrong answers harm people.

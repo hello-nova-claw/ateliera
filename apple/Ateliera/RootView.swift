@@ -1090,6 +1090,7 @@ private struct NoteEditView: View {
   @State private var recoverableDraft: DraftRecord?
   @State private var confirmingDelete = false
   @State private var linking = false
+  @State private var aiAccess: AiAccessConfig = .unreadable
   private let recovery = DraftRecovery()
 
   init(
@@ -1145,7 +1146,7 @@ private struct NoteEditView: View {
           }
           Divider().overlay(theme.line)
           NavigationLink {
-            MetadataEditorView(note: $note)
+            MetadataEditorView(note: $note, aiAccess: aiAccess)
           } label: {
             Label("Details", systemImage: "slider.horizontal.3")
               .font(StudioFont.control).foregroundStyle(theme.link)
@@ -1223,6 +1224,7 @@ private struct NoteEditView: View {
       store.dismissConflict()  // never inherit a conflict left by another flow
       loadExistingCover()
       checkForDraft()
+      aiAccess = AiAccessStore(store: store).config
     }
     .onChange(of: coverItem) { importPickedCover() }
     .onChange(of: note.body) { autosaveDraft() }
@@ -1567,6 +1569,24 @@ private struct SettingsView: View {
             .accessibilityIdentifier("theme-\(palette.id)")
             Divider().overlay(theme.line)
           }
+
+          Text("AI")
+            .font(StudioFont.eyebrow).tracking(1.6).foregroundStyle(theme.inkMuted)
+            .padding(.top, 24).padding(.bottom, 8)
+          NavigationLink {
+            AiAccessView(store: store)
+          } label: {
+            HStack {
+              Text("Keep from AI").font(StudioFont.cardTitle).foregroundStyle(theme.inkStrong)
+              Spacer()
+              Image(systemName: "chevron.right").font(.caption).foregroundStyle(theme.inkMuted)
+                .accessibilityHidden(true)
+            }
+            .padding(.vertical, 14)
+            .contentShape(Rectangle())
+          }
+          .accessibilityIdentifier("keep-from-ai-button")
+          Divider().overlay(theme.line)
 
           Text("MAINTENANCE")
             .font(StudioFont.eyebrow).tracking(1.6).foregroundStyle(theme.inkFaint)
