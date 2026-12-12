@@ -283,6 +283,20 @@ final class AiAccessTests: XCTestCase {
     XCTAssertEqual(access.config.neverRooms, ["inbox"])
   }
 
+  func testAnUnreadableNoteElsewhereDoesNotStopStartingAgain() throws {
+    let (dir, store) = try openStore()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    _ = store.writeRawFile(
+      path: AiAccessConfig.path, text: "{", expectedHash: nil, createNew: true)
+    try Data([0xFF, 0xFE]).write(to: dir.appendingPathComponent("damaged.md"))
+    let access = AiAccessStore(store: store)
+
+    XCTAssertTrue(access.startAgain())
+    XCTAssertEqual(access.config.neverRooms, AiAccessStore.rooms.map(\.key).sorted())
+    XCTAssertEqual(
+      store.readFileBytes(path: AiAccessStore.copyPath(for: Data("{".utf8))), Data("{".utf8))
+  }
+
   func testNothingIsReplacedWhenTheCopyCannotBeKept() throws {
     let (dir, store) = try openStore()
     defer { try? FileManager.default.removeItem(at: dir) }
