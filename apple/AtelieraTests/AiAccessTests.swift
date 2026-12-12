@@ -80,6 +80,29 @@ final class AiAccessTests: XCTestCase {
     XCTAssertTrue(closing("identity-studio").mayRead(onFoyer))
   }
 
+  // These rooms show a note by its type, whatever its `rooms` says.
+  func testAClosedRoomCoversTheNotesItShowsByType() {
+    var plain = note("ask", rooms: ["inbox"])
+    plain.semanticType = "growth"
+    var reflection = plain
+    reflection.semanticType = "reflection"
+    var celebration = plain
+    celebration.semanticType = "celebration"
+    var possibility = plain
+    possibility.semanticType = "uncharted"
+    var season = plain
+    season.cardType = "season"
+    for (room, subject) in [
+      ("reflection-garden", reflection), ("reflection-garden", celebration),
+      ("uncharted", possibility), ("current-season", season),
+    ] {
+      let name = "\(room): \(subject.semanticType) \(subject.cardType)"
+      XCTAssertTrue(closing(room).mayRead(plain), name)
+      XCTAssertFalse(closing(room).mayRead(subject), name)
+      XCTAssertTrue(closing("wisdom-garden").mayRead(subject), name)
+    }
+  }
+
   // Every destination a capture can go to has a switch that closes it.
   func testClosingEveryRoomClosesEveryCaptureDestination() {
     let destinations: [CaptureDestination] =
@@ -92,6 +115,7 @@ final class AiAccessTests: XCTestCase {
     for destination in destinations {
       var subject = note("ask", rooms: destination.metadata.rooms)
       subject.cardType = destination.metadata.cardType
+      subject.semanticType = destination.metadata.semanticType
       XCTAssertFalse(everyRoom.mayRead(subject), "\(destination)")
     }
   }
