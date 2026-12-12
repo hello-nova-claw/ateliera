@@ -1,0 +1,132 @@
+import Foundation
+
+@testable import Ateliera
+
+// Stand-ins for the network, the keychain and the memory. No test here reaches a server.
+
+/// Answers every request from a list, and keeps what was asked.
+final class StubServer: URLProtocol {
+  struct Reply {
+    var status = 200
+    var body = "{}"
+    var redirect: String?
+    var fails = false
+  }
+  struct Seen {
+    let method: String
+    let url: URL
+    let headers: [String: String]
+    let body: Data
+  }
+  nonisolated(unsafe) static var replies: [Reply] = []
+  nonisolated(unsafe) static var seen: [Seen] = []
+
+  static func start(_ replies: [Reply]) -> URLSessionConfiguration {
+    self.replies = replies
+    seen = []
+    let configuration = URLSessionConfiguration.ephemeral
+    configuration.protocolClasses = [StubServer.self]
+    return configuration
+  }
+
+  override static func canInit(with request: URLRequest) -> Bool { true }
+  override static func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+  override func stopLoading() {}
+
+  override func startLoading() {
+    guard let url = request.url else { return }
+    Self.seen.append(
+      Seen(
+        method: request.httpMethod ?? "", url: url, headers: request.allHTTPHeaderFields ?? [:],
+        body: request.httpBody ?? Self.read(request.httpBodyStream)))
+    let reply = Self.replies.isEmpty ? Reply(status: 500) : Self.replies.removeFirst()
+    if reply.fails {
+      client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost))
+      return
+    }
+    let headers = reply.redirect.map { ["Location": $0] } ?? [:]
+    guard
+      let response = HTTPURLResponse(
+        url: url, statusCode: reply.status, httpVersion: "HTTP/1.1", headerFields: headers)
+    else { return }
+    if let target = reply.redirect.flatMap({ URL(string: $0) }) {
+      client?.urlProtocol(
+        self, wasRedirectedTo: URLRequest(url: target), redirectResponse: response)
+    }
+    client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+    client?.urlProtocol(self, didLoad: Data(reply.body.utf8))
+    client?.urlProtocolDidFinishLoading(self)
+  }
+
+  private static func read(_ stream: InputStream?) -> Data {
+    guard let stream else { return Data() }
+    stream.open()
+    defer { stream.close() }
+    var data = Data()
+    var buffer = [UInt8](repeating: 0, count: 4096)
+    while case let count = stream.read(&buffer, maxLength: buffer.count), count > 0 {
+      data.append(contentsOf: buffer[0..<count])
+    }
+    return data
+  }
+}
+
+final class StubVault: ConnectionVault {
+  var connection: MemoryConnection?
+  var fails = false
+  struct Failure: Error {}
+
+  func read() throws -> MemoryConnection? { connection }
+  func save(_ connection: MemoryConnection) throws {
+    if fails { throw Failure() }
+    self.connection = connection
+  }
+  func delete() throws {
+    if fails { throw Failure() }
+    connection = nil
+  }
+}
+
+final class StubMemory: MemoryService {
+  var copies: [String: MemoryEntry] = [:]
+  var calls = 0
+  var shareError: MemoryError?
+  var deleteError: MemoryError?
+
+  func names(in account: MemoryAccount) async throws -> [String] { [] }
+  func share(_ entry: MemoryEntry, as session: String, with connection: MemoryConnection)
+    async throws
+  {
+    calls += 1
+    if let shareError { throw shareError }
+    copies[session] = entry
+  }
+  func delete(_ session: String, from account: MemoryAccount) async throws {
+    calls += 1
+    if let deleteError { throw deleteError }
+    copies[session] = nil
+  }
+}
+
+enum MemoryFixture {
+  static let key = "invented-key-123"
+
+  static func account(
+    server: String = "https://memory.example", workspace: String = "garden"
+  ) throws -> MemoryAccount {
+    guard let account = MemoryAccount(server: server, workspace: workspace, key: key) else {
+      throw URLError(.badURL)
+    }
+    return account
+  }
+
+  static func connection(workspace: String = "garden") throws -> MemoryConnection {
+    MemoryConnection(
+      account: try account(workspace: workspace), person: "Robin", agents: ["Wren", "Finch"])
+  }
+
+  static func note(_ body: String = "An invented line.") -> StudioNote {
+    StudioNote.capture(
+      title: nil, body: body, id: "note-1", created: "2026-01-10T08:00:00.000+11:00")
+  }
+}

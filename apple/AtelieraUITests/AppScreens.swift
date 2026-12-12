@@ -83,6 +83,19 @@ enum AppScreens {
             dismissSheet(app)
           }),
         AppScreen(
+          name: "your-memory",
+          open: { app in
+            tab(app, .today)
+            tap(app.buttons["settings-button"])
+            let link = app.buttons["your-memory-button"]
+            scrollTo(link, in: app)
+            tap(link)
+          },
+          close: { app in
+            back(app)
+            dismissSheet(app)
+          }),
+        AppScreen(
           name: "profile",
           open: { app in
             tab(app, .today)
