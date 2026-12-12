@@ -55,6 +55,14 @@ If you allow it, Ateliera uses your location to know which hemisphere you live i
 
 On devices with Apple Intelligence, Ateliera can word each micro-season for where you live. This runs entirely on your device. It is given the season, the moon and your home place, never your journal, your cycle or your birth details. Its words are shown as the season's description and are never added to your entries. You can turn it off in the app's Settings.
 
+## Your own AI agents and memory
+
+Ateliera can share an entry with a memory service that you run or subscribe to, such as Honcho, so your own AI agents can learn from it. This is off until you connect one with your own key, which is kept in your device's keychain.
+
+Nothing is shared automatically. You choose an entry, see exactly what will be sent and where, and confirm it each time. You can keep any entry or room out of reach of AI altogether.
+
+A shared entry goes straight to that service, not through us. It is then held under that service's own privacy terms. You can stop sharing it, and Ateliera will ask the service to delete it, but the service may keep what it has already concluded from it.
+
 ## iCloud Drive
 
 If you keep your vault in iCloud Drive, Apple stores and syncs it to your own iCloud account, under [Apple's privacy policy](https://www.apple.com/legal/privacy/). We have no access to it. Health data is never written to your vault, so it never reaches iCloud through Ateliera.

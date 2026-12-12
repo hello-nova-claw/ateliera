@@ -1,0 +1,1 @@
+You can now keep a whole room, or a single note, away from any AI. Choose rooms in Settings under Keep from AI, or turn it on in a note's Details.

@@ -19,6 +19,11 @@ export const config = {
       path: 'apps/studio/src/app/service-worker.ts',
       reason: 'Caches and serves the app’s own files.',
     },
+    {
+      path: 'apple/Ateliera/Memory/HonchoMemory.swift',
+      reason:
+        'Sends an entry the user confirmed to the memory they connected, or deletes it there.',
+    },
   ],
   // Swift packages allowed in apple/project.yml. None today.
   allowSwiftPackages: [],

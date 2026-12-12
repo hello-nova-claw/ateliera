@@ -160,6 +160,25 @@ The application package exposes an in-memory, bounded diagnostics recorder and a
 
 **Residual risks:** advisory databases are incomplete and a trusted dependency can act with the application's privileges. Lockfile changes require review, CI must build from a controlled environment, and security updates require prompt triage.
 
+### The person's own memory service (Apple app)
+
+Added 12 December 2026, for #279. The Apple app can send one entry at a time to a Honcho workspace the person connects. The web and desktop apps can't: their content security policy allows no outside connection.
+
+**New trust boundary:** device to a server the person names. Past it, the entry is under that server's control.
+
+| Threat | Control |
+| --- | --- |
+| An entry is sent by mistake, or more than was shown | Nothing is automatic. The preview and the request are the same value. Each share is confirmed by itself. |
+| A note kept from AI is sent | Something to send can only be made from an open note. The saved note and the room list are read again as it goes. Anything unreadable counts as closed. |
+| The key leaks | One keychain item, `WhenUnlockedThisDeviceOnly`, not synced. It is kept out of printed values, errors, the vault and exports. |
+| The server passes the entry on, or the connection is read | HTTPS only, with the system's certificate checks. Redirects are refused. No cookies, cache or stored credentials. |
+| The server's reply attacks the app | The reply is decoded to a list of names, or ignored. Its error text is never shown. At most ten pages of names are read. |
+| An entry is out there unlisted | It goes on the record before it is sent, and comes off only when the service confirms the delete or it can't have arrived. |
+| A changed record, for example from an import, makes a delete remove something else | Only copies named by Ateliera (`ateliera-` and a UUID) are read from the record, and a request with any other kind of name in its address isn't sent. |
+| A delete looks done when it isn't | A copy can only be deleted through the workspace it went to. |
+
+**Residual risks:** the service can keep what it concluded from a deleted entry, and deletes in the background. Anyone with a key to the workspace can read what was shared. A person may connect a server that isn't what they think it is. The record in the vault shows which notes were shared and where, to anyone who can read the vault.
+
 ## Misuse and safety boundaries
 
 The Inner Studio and reflective features are imagination and journaling tools, not diagnosis, therapy, prediction, or a source of objective symbolic meaning. Future AI must use tentative language, must not intensify paranoia or delusional certainty, and must not claim that imagined events caused external outcomes. A distressing experience should be easy to stop, save privately, or discard.
