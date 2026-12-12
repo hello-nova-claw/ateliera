@@ -92,7 +92,7 @@ The Apple app reads menstrual flow from Health, works out the cycle in memory, a
 Two marks keep notes from any AI, on the device or off it, and from any memory service. Both live in the vault, so every app and tool that opens it can honour them.
 
 - A note's own `privacy.ai_access`. `never` keeps it out. `ask`, `selected` and `scoped` let the person hand it over; none of them is consent by itself. `ask` is the default.
-- The rooms in `.studio/config/ai-access.json`, under `neverRooms`. A room listed there keeps out every note the person sees in it, whatever the note says. That includes a note the Landscape shows because of its life area and anchor. With no file, no room is closed.
+- The rooms in `.studio/config/ai-access.json`, under `neverRooms`. A room listed there keeps out every note the person sees in it, whatever the note says. That includes a note a room shows because of its type, such as a reflection in the Reflection Garden, or because of its life area and anchor, as the Landscape does. A note that another room's card only links to isn't in that room. With no file, no room is closed.
 
 A mark the app doesn't recognise, or a file it can't read, counts as closed. Cycle data, birth data and the home place are never given, whatever the marks say. The rule is `aiMayRead` in `packages/domain/src/ai-access.ts`, golden-matched by `AiAccessConfig.mayRead` in the Apple app.
 

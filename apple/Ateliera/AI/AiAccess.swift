@@ -39,6 +39,9 @@ struct AiAccessConfig: Equatable {
     var rooms = Set(note.rooms.map(canonicalRoom))
     if note.landscapeAnchor != nil, !note.lifeAreas.isEmpty { rooms.insert("landscape") }
     if note.cardType == "identity", rooms.contains("foyer") { rooms.insert("identity-studio") }
+    if ReflectionProjection.belongs(note) { rooms.insert("reflection-garden") }
+    if UnchartedProjection.belongs(note) { rooms.insert("uncharted") }
+    if note.cardType == "season" { rooms.insert("current-season") }
     return rooms
   }
 

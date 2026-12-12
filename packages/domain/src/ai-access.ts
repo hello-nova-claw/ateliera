@@ -15,6 +15,7 @@ export interface AiAccessNote {
   lifeAreas: readonly string[];
   landscapeAnchor?: string | undefined;
   cardType: string;
+  semanticType: string;
   privacy: { aiAccess: string };
 }
 
@@ -51,6 +52,10 @@ function roomsShowing(note: AiAccessNote): string[] {
     rooms.push('landscape');
   if (note.cardType === 'identity' && rooms.includes('foyer'))
     rooms.push('identity-studio');
+  if (note.semanticType === 'reflection' || note.semanticType === 'celebration')
+    rooms.push('reflection-garden');
+  if (note.semanticType === 'uncharted') rooms.push('uncharted');
+  if (note.cardType === 'season') rooms.push('current-season');
   return rooms;
 }
 
