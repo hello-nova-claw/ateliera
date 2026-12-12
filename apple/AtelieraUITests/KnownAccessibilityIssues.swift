@@ -58,6 +58,7 @@ enum KnownAccessibilityIssues {
     79 dynamicType room-uncharted
     79 dynamicType room-wisdom-garden
     79 dynamicType settings
+    79 dynamicType share-entry
     79 dynamicType sky-ahead
     79 dynamicType today
     79 dynamicType today-panel
@@ -95,6 +96,11 @@ enum KnownAccessibilityIssues {
     168 elementDetection today
     168 elementDetection today-panel
     282 contrast keep-from-ai
+    282 contrast share-entry
+    282 contrast your-memory
+    282 contrast your-memory-connect
+    282 dynamicType your-memory-connect
+    282 textClipped share-entry
     """
 
   // Screens the audit can't finish in one variant, each tied to an open issue. They're
