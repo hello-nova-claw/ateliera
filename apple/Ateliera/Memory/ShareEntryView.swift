@@ -42,7 +42,7 @@ struct ShareEntryView: View {
       .foregroundStyle(theme.inkStrong)
       .scrollContentBackground(.hidden)
       .background(theme.canvas)
-      .navigationTitle("Share with my agents")
+      .navigationTitle("Share")
       .navigationBarTitleDisplayMode(.inline)
       .solidNavigationBar(theme.canvas)
       .toolbar {
@@ -61,7 +61,7 @@ struct ShareEntryView: View {
     Section {
       Text("This is everything that will be sent.")
       ForEach(Array(entry.parts.enumerated()), id: \.offset) { _, part in
-        Text(verbatim: part).textSelection(.enabled)
+        Text(verbatim: part)
           .accessibilityIdentifier("share-preview")
       }
       if let written = entry.written {

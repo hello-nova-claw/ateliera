@@ -199,6 +199,7 @@ private struct ConnectedMemoryRows: View {
           Button("Disconnect", role: .destructive) {
             do { try memory.disconnect() } catch { problem = announced(memoryMessage(error)) }
           }
+          .accessibilityIdentifier("memory-disconnect-confirm")
         } message: {
           Text(
             """
