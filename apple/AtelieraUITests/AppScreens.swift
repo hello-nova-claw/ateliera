@@ -70,6 +70,19 @@ enum AppScreens {
           },
           close: dismissSheet),
         AppScreen(
+          name: "keep-from-ai",
+          open: { app in
+            tab(app, .today)
+            tap(app.buttons["settings-button"])
+            let link = app.buttons["keep-from-ai-button"]
+            scrollTo(link, in: app)
+            tap(link)
+          },
+          close: { app in
+            back(app)
+            dismissSheet(app)
+          }),
+        AppScreen(
           name: "profile",
           open: { app in
             tab(app, .today)
