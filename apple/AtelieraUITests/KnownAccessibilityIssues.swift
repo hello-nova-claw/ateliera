@@ -99,6 +99,7 @@ enum KnownAccessibilityIssues {
     282 contrast share-entry
     282 contrast your-memory
     282 contrast your-memory-connect
+    282 dynamicType keep-from-ai
     282 dynamicType your-memory-connect
     282 textClipped share-entry
     """

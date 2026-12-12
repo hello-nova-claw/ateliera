@@ -44,6 +44,40 @@ final class KeepFromAiUITests: XCTestCase {
     XCTAssertEqual(noteSwitch.value as? String, "1", "The note's own mark is saved")
   }
 
+  // The audit wrongly says some of these labels can't grow (#282), so this measures them.
+  func testEveryRoomGrowsWithTheTextSize() {
+    let normal = roomHeights(textSize: "UICTContentSizeCategoryL")
+    let largest = roomHeights(textSize: "UICTContentSizeCategoryAccessibilityXXXL")
+    XCTAssertEqual(normal.count, 7)
+    XCTAssertEqual(Set(normal.keys), Set(largest.keys))
+    for (room, height) in normal {
+      XCTAssertGreaterThan(largest[room] ?? 0, height * 1.5, room)
+    }
+  }
+
+  private func roomHeights(textSize: String) -> [String: CGFloat] {
+    let app = XCUIApplication()
+    app.launchEnvironment["ATELIERA_UITEST"] = "1"
+    app.launchArguments = ["-UIPreferredContentSizeCategoryName", textSize]
+    app.launch()
+    AppScreens.tab(app, .today)
+    AppScreens.tap(app.buttons["settings-button"])
+    let link = app.buttons["keep-from-ai-button"]
+    AppScreens.scrollTo(link, in: app)
+    AppScreens.tap(link)
+    XCTAssertTrue(app.switches["keep-from-ai-inbox"].waitForExistence(timeout: 5))
+    let rooms = app.switches.matching(NSPredicate(format: "identifier BEGINSWITH 'keep-from-ai-'"))
+    var heights: [String: CGFloat] = [:]
+    // A form builds its rows as they scroll into view.
+    for _ in 0..<5 {
+      for room in rooms.allElementsBoundByIndex where room.isHittable {
+        heights[room.identifier] = room.frame.height
+      }
+      app.swipeUp(velocity: .slow)
+    }
+    return heights
+  }
+
   // A switch's element covers its whole row; only the control at its end responds to a tap.
   private func flip(_ element: XCUIElement) {
     XCTAssertTrue(element.waitForExistence(timeout: 5))
