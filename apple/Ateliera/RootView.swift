@@ -10,6 +10,7 @@ struct RootView: View {
   @Environment(\.studioTheme) private var theme
   @State private var store: VaultStore
   @State private var giftStore: GiftStore
+  @State private var memory: MemoryStore
   @State private var picking = false
   @State private var selectedTab = 0
 
@@ -20,6 +21,7 @@ struct RootView: View {
     let vault = VaultStore()
     _store = State(initialValue: vault)
     _giftStore = State(initialValue: GiftStore(store: vault))
+    _memory = State(initialValue: MemoryStore.make(for: vault))
     _microSeasons = State(
       initialValue: MicroSeasonStore(store: vault, personalizer: Self.makePersonalizer()))
   }
@@ -303,7 +305,7 @@ struct RootView: View {
             onClose: { activeSheet = nil })
         case .edit(let editable):
           NoteEditView(
-            store: store, editable: editable, onClose: { activeSheet = nil },
+            store: store, memory: memory, editable: editable, onClose: { activeSheet = nil },
             onNavigate: { target in navigateWikilink(target) },
             onOpenPath: { path in
               if let next = store.beginEdit(path: path) { activeSheet = .edit(next) }
@@ -322,7 +324,8 @@ struct RootView: View {
             onClose: { activeSheet = nil })
         case .settings:
           SettingsView(
-            themeStore: themeStore, store: store, homePlace: homePlace, location: location,
+            themeStore: themeStore, store: store, memory: memory, homePlace: homePlace,
+            location: location,
             onClose: { activeSheet = nil },
             onReplayTour: { activeSheet = .tour },
             onChangeFolder: {
@@ -1078,6 +1081,7 @@ private struct NoteEditorSheet: View {
 private struct NoteEditView: View {
   @Environment(\.studioTheme) private var theme
   let store: VaultStore
+  let memory: MemoryStore
   let editable: EditableNote
   let onClose: () -> Void
   let onNavigate: (String) -> Bool  // wikilink target → true if it navigated away
@@ -1091,13 +1095,15 @@ private struct NoteEditView: View {
   @State private var confirmingDelete = false
   @State private var linking = false
   @State private var aiAccess: AiAccessConfig = .unreadable
+  @State private var sharing: SharePreview?
   private let recovery = DraftRecovery()
 
   init(
-    store: VaultStore, editable: EditableNote, onClose: @escaping () -> Void,
+    store: VaultStore, memory: MemoryStore, editable: EditableNote, onClose: @escaping () -> Void,
     onNavigate: @escaping (String) -> Bool, onOpenPath: @escaping (String) -> Void
   ) {
     self.store = store
+    self.memory = memory
     self.editable = editable
     self.onClose = onClose
     self.onNavigate = onNavigate
@@ -1107,6 +1113,11 @@ private struct NoteEditView: View {
 
   private var canSave: Bool {
     !note.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+  }
+
+  // A note kept from AI offers nothing, unless a copy already shared can be taken back.
+  private var canShare: Bool {
+    memory.connection != nil && (aiAccess.mayRead(note) || memory.current(note.id) != nil)
   }
 
   var body: some View {
@@ -1159,6 +1170,18 @@ private struct NoteEditView: View {
               .font(StudioFont.control).foregroundStyle(theme.link)
           }
           .accessibilityIdentifier("note-links-button")
+          if canShare {
+            Button {
+              // The room list may have changed since this note was opened.
+              aiAccess = AiAccessStore(store: store).config
+              sharing = SharePreview(entry: MemoryEntry(note: note, access: aiAccess))
+            } label: {
+              Label("Share with my agents", systemImage: "arrow.up.forward.circle")
+                .font(StudioFont.control).foregroundStyle(theme.link)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("note-share-button")
+          }
           coverSection
           Divider().overlay(theme.line)
           Button(role: .destructive) {
@@ -1211,6 +1234,15 @@ private struct NoteEditView: View {
       } message: {
         Text("It leaves your rooms but isn't gone — the file stays in the vault.")
       }
+      .sheet(item: $sharing) { preview in
+        if let connection = memory.connection {
+          ShareEntryView(
+            memory: memory, connection: connection, entry: preview.entry, noteId: note.id,
+            path: editable.path, onClose: { sharing = nil }
+          )
+          .studioTheme(theme)
+        }
+      }
       .sheet(isPresented: $linking) {
         NotePickerSheet(
           notes: store.liveNotes.filter { !$0.title.isEmpty && $0.id != editable.path },
@@ -1225,6 +1257,7 @@ private struct NoteEditView: View {
       loadExistingCover()
       checkForDraft()
       aiAccess = AiAccessStore(store: store).config
+      if memory.connection != nil { memory.loadRecord() }
     }
     .onChange(of: coverItem) { importPickedCover() }
     .onChange(of: note.body) { autosaveDraft() }
@@ -1437,6 +1470,7 @@ private struct SettingsView: View {
   @Environment(\.studioTheme) private var theme
   let themeStore: ThemeStore
   let store: VaultStore
+  let memory: MemoryStore
   let homePlace: HomePlaceStore
   let location: LocationHemisphere
   let onClose: () -> Void
@@ -1586,6 +1620,20 @@ private struct SettingsView: View {
             .contentShape(Rectangle())
           }
           .accessibilityIdentifier("keep-from-ai-button")
+          Divider().overlay(theme.line)
+          NavigationLink {
+            MemorySettingsView(memory: memory, store: store)
+          } label: {
+            HStack {
+              Text("Your memory").font(StudioFont.cardTitle).foregroundStyle(theme.inkStrong)
+              Spacer()
+              Image(systemName: "chevron.right").font(.caption).foregroundStyle(theme.inkMuted)
+                .accessibilityHidden(true)
+            }
+            .padding(.vertical, 14)
+            .contentShape(Rectangle())
+          }
+          .accessibilityIdentifier("your-memory-button")
           Divider().overlay(theme.line)
 
           Text("MAINTENANCE")
