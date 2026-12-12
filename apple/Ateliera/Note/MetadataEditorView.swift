@@ -56,10 +56,17 @@ struct MetadataEditorView: View {
           options: Sensitivity.allCases.map(\.rawValue))
         Toggle("Keep from AI", isOn: $note.privacy.keptFromAi)
           .accessibilityIdentifier("metadata-keep-from-ai")
-        if !note.privacy.keptFromAi, !aiAccess.mayRead(note) {
+        switch aiAccess.closure(of: note) {
+        case .room:
           Text("Already kept from AI by one of its rooms, in Settings.")
             .font(.footnote)
             .accessibilityIdentifier("metadata-kept-by-room")
+        case .unreadable:
+          Text("Kept from AI for now, because Ateliera can't read that setting.")
+            .font(.footnote)
+            .accessibilityIdentifier("metadata-kept-unreadable")
+        case .note, nil:
+          EmptyView()
         }
       }
 

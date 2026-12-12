@@ -50,6 +50,16 @@ final class AiAccessTests: XCTestCase {
     }
   }
 
+  // Details explains why a note is kept, so it must not blame a room for a broken file.
+  func testWhyANoteIsKept() {
+    let closed = closing("inbox")
+    XCTAssertNil(closed.closure(of: note("ask", rooms: ["wisdom-garden"])))
+    XCTAssertEqual(closed.closure(of: note("ask", rooms: ["inbox"])), .room)
+    XCTAssertEqual(closed.closure(of: note("never", rooms: ["inbox"])), .note)
+    XCTAssertEqual(AiAccessConfig.unreadable.closure(of: note("ask")), .unreadable)
+    XCTAssertEqual(AiAccessConfig.unreadable.closure(of: note("never")), .note)
+  }
+
   // A closed room covers every note the person sees in it, however the note got there.
   func testAClosedLandscapeCoversEveryNoteOnItsBoard() {
     var anchored = note("ask", rooms: ["inbox"])

@@ -18,10 +18,17 @@ struct AiAccessConfig: Equatable {
   ///
   /// True is a ceiling, not consent: `ask` and `selected` notes still need the person to
   /// hand them over each time.
-  func mayRead(_ note: StudioNote) -> Bool {
-    guard readable, !note.privacy.keptFromAi else { return false }
+  func mayRead(_ note: StudioNote) -> Bool { closure(of: note) == nil }
+
+  /// What keeps a note from AI: its own mark, a list that can't be read, or a closed room.
+  enum Closure { case note, unreadable, room }
+
+  /// Why this note is kept from AI, or nil when nothing keeps it.
+  func closure(of note: StudioNote) -> Closure? {
+    if note.privacy.keptFromAi { return .note }
+    guard readable else { return .unreadable }
     let closed = Set(neverRooms.map(Self.canonicalRoom))
-    return closed.isDisjoint(with: Self.roomsShowing(note))
+    return closed.isDisjoint(with: Self.roomsShowing(note)) ? nil : .room
   }
 
   /// Whether this room is closed, whichever of its keys the file uses.
