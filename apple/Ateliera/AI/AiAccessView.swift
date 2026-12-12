@@ -16,11 +16,7 @@ struct AiAccessView: View {
       Group {
         if access.config.readable {
           Section {
-            Text(
-              """
-              Nothing in these rooms can be given to an AI or a memory service. \
-              To keep out a single note, open it and choose Details.
-              """)
+            Text("Nothing in the rooms you turn on can be given to an AI.")
           }
           Section {
             ForEach(AiAccessStore.rooms, id: \.key) { room in
@@ -32,8 +28,9 @@ struct AiAccessView: View {
               )
               .accessibilityIdentifier("keep-from-ai-\(room.key)")
             }
-          } header: {
-            Text("Rooms to keep from AI").foregroundStyle(theme.inkMuted)
+          }
+          Section {
+            Text("To keep a single note from AI, open it and choose Details.")
           }
         } else {
           Section {
@@ -47,7 +44,7 @@ struct AiAccessView: View {
             Button("Start again with every room kept from AI") {
               saveFailed = !access.startAgain()
             }
-            .foregroundStyle(theme.link)
+            .buttonStyle(.bordered).tint(theme.inkStrong)
             .accessibilityIdentifier("keep-from-ai-start-again")
           }
         }
@@ -64,9 +61,7 @@ struct AiAccessView: View {
     .background(theme.canvas)
     .navigationTitle("Keep from AI")
     .navigationBarTitleDisplayMode(.inline)
-    // A solid bar, so large text doesn't fade to low contrast as it scrolls underneath.
-    .toolbarBackground(theme.canvas, for: .navigationBar)
-    .toolbarBackground(.visible, for: .navigationBar)
+    .solidNavigationBar(theme.canvas)
     .onAppear { access.load() }
   }
 }
