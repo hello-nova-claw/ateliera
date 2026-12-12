@@ -94,7 +94,7 @@ Two marks keep notes from any AI, on the device or off it, and from any memory s
 - A note's own `privacy.ai_access`. `never` keeps it out. `ask`, `selected` and `scoped` let the person hand it over; none of them is consent by itself. `ask` is the default.
 - The rooms in `.studio/config/ai-access.json`, under `neverRooms`. A room listed there keeps out every note the person sees in it, whatever the note says. That includes a note a room shows because of its type, such as a reflection in the Reflection Garden, or because of its life area and anchor, as the Landscape does. A note that another room's card only links to isn't in that room. With no file, no room is closed.
 
-A mark the app doesn't recognise, or a file it can't read, counts as closed. Cycle data, birth data and the home place are never given, whatever the marks say. The rule is `aiMayRead` in `packages/domain/src/ai-access.ts`, golden-matched by `AiAccessConfig.mayRead` in the Apple app.
+A mark the app doesn't recognise, or a file it can't read, counts as closed. Starting the room list again closes every room and keeps the old file beside the new one as `ai-access-unreadable-<hash>.json`, because revisions don't cover `.studio`. Cycle data, birth data and the home place are never given, whatever the marks say. The rule is `aiMayRead` in `packages/domain/src/ai-access.ts`, golden-matched by `AiAccessConfig.mayRead` in the Apple app.
 
 Rejected: a new `ai: private` key, because it could contradict the one every note already has. Also rejected: letting a note's mark open it inside a closed room, because closing a room should need no second check. Decided in #189.
 

@@ -130,11 +130,31 @@ extension NotePrivacy {
   }
 
   /// Replaces a list that can't be read with one that closes every room, so nothing opens
-  /// without the person choosing it.
+  /// without the person choosing it. The old file is copied beside it in the same batch,
+  /// byte for byte: revisions don't cover `.studio`, and it may be a newer app's list.
   @discardableResult
   func startAgain() -> Bool {
     load()
-    return write(Self.rooms.map(\.key).sorted())
+    let everyRoom = Self.rooms.map(\.key).sorted()
+    guard let bytes = store.readFileBytes(path: AiAccessConfig.path) else {
+      return write(everyRoom)
+    }
+    // It may have arrived whole, through iCloud or another app, since the person looked.
+    guard !config.readable else { return true }
+    let hash = VaultExporter.sha256Hex(bytes)
+    let copyPath = ".studio/config/ai-access-unreadable-\(hash.prefix(12)).json"
+    var writes = [
+      BatchWrite(
+        path: AiAccessConfig.path, bytes: Data(AiAccessConfig.serialize(everyRoom).utf8),
+        expectedHash: hash, expectedMissing: false)
+    ]
+    if store.readFileBytes(path: copyPath) != bytes {
+      writes.append(
+        BatchWrite(path: copyPath, bytes: bytes, expectedHash: nil, expectedMissing: true))
+    }
+    let saved = store.writeBatch(expectedRevision: store.currentRevision(), writes: writes)
+    load()
+    return saved
   }
 
   private func write(_ rooms: [String]) -> Bool {
