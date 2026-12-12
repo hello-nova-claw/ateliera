@@ -24,7 +24,7 @@ struct AiAccessView: View {
                 room.title,
                 isOn: Binding(
                   get: { access.config.closes(room.key) },
-                  set: { saveFailed = !access.setRoom(room.key, keptFromAi: $0) })
+                  set: { report(saved: access.setRoom(room.key, keptFromAi: $0)) })
               )
               .accessibilityIdentifier("keep-from-ai-\(room.key)")
             }
@@ -42,14 +42,14 @@ struct AiAccessView: View {
             )
             .foregroundStyle(theme.inkStrong)
             Button("Start again with every room kept from AI") {
-              saveFailed = !access.startAgain()
+              report(saved: access.startAgain())
             }
             .buttonStyle(.bordered).tint(theme.inkStrong)
             .accessibilityIdentifier("keep-from-ai-start-again")
           }
         }
         if saveFailed {
-          Text("That change wasn't saved. Try again.")
+          Text(Self.saveFailedMessage)
             .foregroundStyle(theme.inkStrong)
             .accessibilityIdentifier("keep-from-ai-error")
         }
@@ -63,5 +63,15 @@ struct AiAccessView: View {
     .navigationBarTitleDisplayMode(.inline)
     .solidNavigationBar(theme.canvas)
     .onAppear { access.load() }
+  }
+
+  private static let saveFailedMessage = String(
+    localized: "That change wasn't saved. Try again.",
+    comment: "Shown and read aloud when a Keep from AI setting couldn't be written")
+
+  // The message appears below the list, so it is also spoken.
+  private func report(saved: Bool) {
+    saveFailed = !saved
+    if !saved { AccessibilityNotification.Announcement(Self.saveFailedMessage).post() }
   }
 }

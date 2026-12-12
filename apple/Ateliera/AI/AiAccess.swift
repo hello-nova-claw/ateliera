@@ -92,7 +92,7 @@ extension NotePrivacy {
 }
 
 // Reads and writes the room list in the vault, where every app that opens it can see it.
-@Observable final class AiAccessStore {
+@MainActor @Observable final class AiAccessStore {
   private(set) var config: AiAccessConfig = .unreadable
   @ObservationIgnored private let store: VaultStore
   @ObservationIgnored private var revision: String?
