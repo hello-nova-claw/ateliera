@@ -4,7 +4,7 @@ This file describes what the apps actually do today, checked against the code. I
 
 Where the apps fall short of the design principles in [docs/design.md](design.md#2-design-principles-not-negotiable), the gap is listed with its issue. A gap is not a promise kept.
 
-Last checked against the code: 27 October 2026.
+Last checked against the code: 27 October 2026. The sections on the user's own memory service: 12 December 2026.
 
 ## Summary
 
@@ -14,6 +14,7 @@ Last checked against the code: 27 October 2026.
   - place lookups go to Apple's geocoder;
   - the vault syncs if the user keeps it in iCloud Drive;
   - the user exports or shares a backup;
+  - the user shares an entry with a memory service they connected, after seeing exactly what will be sent;
   - the user opens a link from an entry in their browser.
 - Apple app: Health samples are read on the device and the derived cycle is kept in memory. One trace persists: a dismissed invitation's ID can name the cycle phase it was shown in (see the `UserDefaults` row).
 - Web app: no Health access. A last period start and average length the user types in are stored in the vault (#151).
@@ -41,12 +42,14 @@ Last checked against the code: 27 October 2026.
 | **Birth date, time, place, coordinates, zone** | `UserDefaults` `ateliera.birthdata`. Not exported or deleted. Gap: #131. | Default | `Ateliera/Rhythm/RhythmSettings.swift` |
 | **Home place and coordinates** | `UserDefaults` `ateliera.homeplace`. Gap: #131. | Default | `Ateliera/Rhythm/HomePlaceStore.swift` |
 | Preferences, sky layers, tour seen, dismissed invitations, migration flag | `UserDefaults` `studio:preferences:*`, `studio:sky-layers:*`, `studio:tour-seen:*`, `studio:invitations-dismissed:*`, `ateliera.inbox-journal-migrated:*`. Per-vault keys contain the vault's folder path. Dismissed invitation IDs can include a cycle phase name. | Default | `Ateliera/Settings/StudioPreferences.swift`, `Ateliera/Foyer/Invitation.swift` |
+| **Memory connection:** the server's address, the workspace, the user's own key, the name that stands for them and the agents they chose | One keychain item. `UserDefaults` `memory.connected` says only that there is one. | `WhenUnlockedThisDeviceOnly`, never synced | `Ateliera/Memory/ConnectionVault.swift` |
+| Record of shared entries: each note's ID, the random name of its copy, the server, the workspace and the time. Never the text or the key. | Vault `.studio/config/shared-entries.json` | Default. Gap: #130. | `Ateliera/Memory/ShareRecord.swift` |
 | Theme, hemisphere | `UserDefaults` `ateliera.theme`, `ateliera.hemisphere` | Default | `Ateliera/Theme/ThemeStore.swift`, `Ateliera/Shared/SharedStore.swift` |
 | Search index | Memory only. Never written. | n/a | `Ateliera/Search/SearchIndex.swift` |
 | Cycle (from Health) | Memory only. Never written. | n/a | `Ateliera/Rhythm/HealthCycleSource.swift`, `Ateliera/RootView.swift`, `Ateliera/Rhythm/RhythmBadgeSheet.swift` |
 | Export ZIP | `tmp/Ateliera-backup.zip`, written with `Data.write` and never deleted. Gap: #36. | None | `Ateliera/DataManagement/ExportView.swift` |
 
-- **Keychain:** not used.
+- **Keychain:** the memory connection only. The keychain outlives the app, so a new install deletes a connection an earlier one left. It is never in the vault, an export, an error message or a device backup.
 - **Database:** none. There is no SwiftData, Core Data or SQLite.
 - **App group:** none.
 - **Backups:** nothing is excluded from device backup, so `UserDefaults` and the app container go into iCloud or computer backups when the user has those turned on.
@@ -60,9 +63,11 @@ Last checked against the code: 27 October 2026.
 | Apple's geocoder, reverse lookup | The coordinates of the place just found | During a place search, when the first answer has no time zone | `Ateliera/Rhythm/PlaceGeocoder.swift` (`search`) |
 | The user's iCloud Drive | The whole vault, including `.studio/` | Only if the user picked a vault in iCloud Drive. Apple syncs it to the user's own account. | Folder chosen in `Ateliera/RootView.swift` |
 | Wherever the user shares it | The export ZIP (contents below) | When the user taps Export and chooses a destination | `Ateliera/DataManagement/ExportView.swift`, `PortableManifest.swift` |
+| The memory service the user connected (Honcho, at `https://api.honcho.dev` or the server they entered) | One entry's kind, title, text and the time it was written, with the names the user chose for themselves and their agents | When the user confirms the preview of that entry, every time | `Ateliera/Memory/HonchoMemory.swift` |
+| The same service | The key, to list the names in the workspace or delete a shared entry | When the user connects, or stops sharing | `Ateliera/Memory/HonchoMemory.swift` |
 | The default browser | A link the user taps in an entry | When the user taps it | `Ateliera/Note/BodyPreviewView.swift` |
 
-The app contains no `URLSession`, web view, analytics or third-party SDK. The macOS build has the `network.client` entitlement; the geocoder is the only thing that uses it.
+The app contains no web view, analytics or third-party SDK. `apple/Ateliera/Memory/HonchoMemory.swift` is the only file that opens a connection itself, and `bin/check-privacy` allows no other. The macOS build has the `network.client` entitlement, which that file and the geocoder use.
 
 The location permission text says location "stays on your device". That is wrong while the geocoder runs. Gap: #34.
 
@@ -93,9 +98,17 @@ The location permission text says location "stays on your device". That is wrong
 
 ### AI and memory services the user connects
 
-None today. The app can't connect to one yet.
+[The decision on #196](design.md#people-bring-their-own-ai-and-their-own-memory) sets the rules. No AI model can be connected yet (#280). One kind of memory service can: Honcho, hosted or on the user's own server.
 
-[The decision on #196](design.md#people-bring-their-own-ai-and-their-own-memory) allows them, with rules. #279 adds sharing a chosen entry with a memory service, and #280 adds connecting a model. Each fills in this section with what is sent, where, when, and what is stored.
+- **Nothing is connected by default.** Without a connection the app makes no request and shows no share button.
+- **Connecting.** The user enters the server, the workspace and their own key in Settings. The app asks that server for the names in the workspace, and the user picks which is them and which agents learn from what they share. Nothing from the journal is sent.
+- **Sharing.** The user opens an entry and chooses to share it. A preview shows the text, the time, the server, the workspace and the agents. The preview and the request are made from the same value, so they can't differ. Nothing is sent until the user confirms, and it is never automatic.
+- **Never sent by the app:** tags, rooms, attachments, other frontmatter, the note's ID, cycle data, birth data, the home place, or anything about the device. If the user has written about those things in the entry, they are in its text, which the preview shows.
+- **Kept from AI.** A note or room kept from AI can't be shared. The app checks when it makes the preview and again, on the saved note, when the user confirms.
+- **In transit.** HTTPS only, and redirects are refused, so an entry can't be passed to another address. No cookies, cache or stored responses.
+- **Taking it back.** Each shared entry is a separate session in Honcho, so "Stop sharing" can delete it there. Honcho deletes in the background, and may keep what it had already concluded from the entry. The app says so before the user sends. If the delete fails, the entry stays on the record as shared.
+- **Once shared,** an entry is held by that server under its own terms. Other agents in the same workspace may be able to find it.
+- **Disconnecting** deletes the keychain item. It doesn't delete what was shared.
 
 ### Export and delete
 
@@ -103,7 +116,7 @@ None today. The app can't connect to one yet.
   - every note and media file, except active file types the export refuses (`html`, `js`, `svg`, `sh` and others; full list in `Ateliera/DataManagement/PortableManifest.swift`);
   - the vault's `.studio/` settings, config, views, seasons, revisions and trash.
 
-  It leaves out caches and the index, and everything in `UserDefaults`: birth data, home place and preferences (#131).
+  It leaves out caches and the index, the memory connection and its key, and everything in `UserDefaults`: birth data, home place and preferences (#131).
 - **Delete:** a note can be moved to the trash. There is no "delete everything" (#132). Deleting the app removes `UserDefaults` and the app container. It does not remove a vault in iCloud Drive or another folder the user picked.
 
 ### Privacy manifests
@@ -112,6 +125,7 @@ None today. The app can't connect to one yet.
   - no tracking, no tracking domains, no collected data types;
   - required-reason APIs: `UserDefaults` (`CA92.1`) and file timestamps (`C617.1`).
   - The timestamp reason may be wrong for files in a user-selected vault: #39.
+  - An entry shared with the user's own memory service goes straight there and never to the developer. Whether the App Store privacy label has to list it is for Anna to decide before the first submission that includes it.
 - `AtelieraWidgets/PrivacyInfo.xcprivacy`: no tracking, `UserDefaults` (`CA92.1`).
 - These agree with this file: the developer collects no data. Apple's geocoder is Apple's processing for the user, not collection by the developer.
 

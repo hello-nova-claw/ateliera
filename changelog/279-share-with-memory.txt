@@ -1,0 +1,1 @@
+If you keep a memory for your own AI agents with Honcho, you can now share an entry with it. You see exactly what will be sent, and confirm it, every time. Connect yours in Settings under Your memory.
