@@ -85,11 +85,17 @@ The location permission text says location "stays on your device". That is wrong
 
 ### On-device AI
 
-- Apple's Foundation Models framework, on the device, when Apple Intelligence is available. It is on by default and can be turned off in Settings.
+- Apple's Foundation Models framework, on the device, when Apple Intelligence is available. It is on by default and can be turned off in Settings. Gap: principle 6 says no AI runs until the user picks one (#280).
 - Input: the season, moon phase, standard micro-season, climate band, hemisphere and home place name.
 - Never input: journal text, cycle data or birth details.
 - Output: micro-season wording shown in the almanac and season views, cached in the vault. It is never written into a note. `Ateliera/Rhythm/FoundationModelsPersonalizer.swift`.
 - Notes kept from AI: a note's `privacy.ai_access: never`, or a room listed in `.studio/config/ai-access.json`. The user sets them in a note's Details and in Settings > Keep from AI. No feature gives notes to a model today; any that does has to ask `AiAccessConfig.mayRead` first. `Ateliera/AI/AiAccess.swift`.
+
+### AI and memory services the user connects
+
+None today. The app can't connect to one yet.
+
+[The decision on #196](design.md#people-bring-their-own-ai-and-their-own-memory) allows them, with rules. #279 adds sharing a chosen entry with a memory service, and #280 adds connecting a model. Each fills in this section with what is sent, where, when, and what is stored.
 
 ### Export and delete
 

@@ -17,12 +17,12 @@ Both use the same **vault** format: Markdown files and ordinary media that the u
 
 These hold for every change. A pull request that breaks one is closed, however good the code is. Changing a principle needs a decision from Anna, recorded in section 5.
 
-1. **The data stays with the user.** Entries live as files in a vault the user owns. Ateliera sends nothing to its developer or to any third party. The only data that leaves the device goes to Apple services the user has turned on, each named in [docs/privacy.md](privacy.md), or goes where the user sends it: their own iCloud Drive if the vault is kept there, a backup they export or share, or a link they open.
+1. **The data stays with the user.** Entries live as files in a vault the user owns. Ateliera sends nothing to its developer, and nothing to anyone the user didn't choose. The only data that leaves the device goes to Apple services the user has turned on, each named in [docs/privacy.md](privacy.md), or goes where the user sends it: their own iCloud Drive if the vault is kept there, a backup they export or share, a link they open, or an AI or memory service they connected themselves.
 2. **No accounts, no analytics, no ads, no tracking.** No third-party SDK that collects anything, ever.
 3. **No medical or contraceptive claims.** Cycle days and phases are estimates from the user's Health data, and the app says so wherever it shows them.
 4. **Export everything, delete everything.** The user can export all their data in an open format, and delete all of it, in two taps each.
 5. **No guilt.** No streaks, overdue badges, punishing counts, guilt notifications or dark patterns.
-6. **AI on the device only, speaking to the user.** Any model runs on the device. It may suggest, reflect and ask. It never writes the journal for the user, and nothing it produces is saved as if the user wrote it.
+6. **Bring your own AI.** Ateliera includes no AI of its own, and none runs until the user connects one and chooses what it may read. It may suggest, reflect and ask. It never writes the journal for the user, and nothing it produces is saved as if the user wrote it.
 
 These are requirements, not a description of today's code. Where the apps fall short, [docs/privacy.md](privacy.md) names the gap and its issue.
 
@@ -62,6 +62,7 @@ These are requirements, not a description of today's code. Where the apps fall s
 - Its input is the season, moon, climate band, hemisphere and home place. It never sees journal text, cycle data or birth details.
 - Its output is shown as the season's wording and cached in the vault. It is never written into a note.
 - Without the model, the app falls back to the standard wording. Every feature works offline and without AI.
+- It is on by default, which principle 6 no longer allows. #280 makes it one of the choices and turns it off until the user picks it.
 
 ## 4. Product invariants
 
@@ -113,6 +114,31 @@ Considered: separate repositories for the Apple app and the web app. Kept togeth
 ### Licensing: MIT code, reserved content
 
 The code is MIT licensed ([LICENSE](../LICENSE)). The name, icon and the app's written content are all rights reserved ([CONTENT-LICENSE.md](../CONTENT-LICENSE.md), [TRADEMARKS.md](../TRADEMARKS.md)). The repository is public so that anyone can check that the data really stays on the device. A reserved name, icon and writing stop a public repository from becoming a clone in the App Store. Contributions are accepted under MIT; written content and artwork need a written agreement first. Decided by Anna on 26 October 2026.
+
+### People bring their own AI and their own memory
+
+Principle 6 used to say AI runs on the device only. Now the app includes no AI, and a person may connect their own. Three options were weighed in #196:
+
+1. **On the device only.** Rejected: it limits every AI feature to what Apple's model can do, on the devices that have it, and it has the app choose the model.
+2. **The person's own AI, with their own key.** Chosen.
+3. **Only outside the app,** through an export or a local connector (#198). Not enough by itself, because it means a round trip through another tool. #198 is still worth building.
+
+The same decision covers memory: a person may send what they choose to a service their own agents learn from, starting with Honcho (#279).
+
+Rules for every connection:
+
+- Nothing is connected by default, and the app works in full without one.
+- The person brings the account and the key. Ateliera runs no server in between, ships no key of its own, and never sees what is sent.
+- Keys live in the keychain, never in the vault, `UserDefaults`, an export or a log.
+- Before the first use, the app says what will be sent and to which server, and asks. A journal entry is sent only after the person has seen exactly what will go. Agreeing once is not agreeing to the next entry.
+- A note the person keeps from AI is never sent (#189).
+- Cycle data, birth data and the home place are never sent by the app. It can't tell when a person has written about them in an entry, which is why they see the entry first.
+- The app keeps a record of what was shared, when and where, without its text.
+- The app says plainly that the service's own terms apply, and what deleting a shared entry there does not undo.
+
+Rejected: signing in with a chat subscription, because Anthropic does not allow other apps to offer it. Rejected for now: sharing automatically, because a memory service can keep what it has concluded from an entry after the entry is deleted.
+
+Decided by Anna on 12 December 2026.
 
 ### Process: Novaclaw, issues first, CodeRabbit review
 

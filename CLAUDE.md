@@ -34,7 +34,7 @@ Ateliera is a private journal for designing a life from the inside out. It ships
   - **Desktop:** the vault is a folder on disk, written by the Rust host.
 - **Sync.** None of the app's own. If the user puts the vault in iCloud Drive, Apple syncs it.
 - **Rhythm.** Seasons, moon and natal chart are computed on the device (Meeus). The cycle comes from HealthKit (menstrual flow, read only) and stays in memory.
-- **AI.** Foundation Models on the device words the micro-season. Its input is never journal, cycle or birth data, and its output is never written into a note.
+- **AI.** Foundation Models on the device words the micro-season. Its input is never journal, cycle or birth data, and its output is never written into a note. It is on by default until #280; no other AI or memory service is connected yet (#279, #280). The rules are in section 5 of `docs/design.md`.
 - **Lock.** None yet (#133).
 - **Notifications.** None.
 - **Widgets.** Season and moon only. The App Intent says the same.
@@ -46,7 +46,7 @@ Ateliera is a private journal for designing a life from the inside out. It ships
 - Unknown YAML keys survive in order.
 - A note is one piece of text. With no `title`, its first non-empty line is the title.
 - Core behaviour works offline and without AI.
-- Nothing leaves the device except to Apple services the user turned on, as listed in `docs/privacy.md`.
+- Nothing leaves the device except to Apple services the user turned on, or to somewhere the user sends it, including an AI or memory service they connected. `docs/privacy.md` lists each one.
 - Personal data uses `.complete` file protection, or `docs/privacy.md` says why not.
 - Entry text, cycle and birth data stay out of logs, notifications, widgets, Spotlight and Siri.
 - Export and delete cover every kind of data, with a test.
