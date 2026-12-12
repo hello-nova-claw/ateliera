@@ -160,13 +160,13 @@ extension NotePrivacy {
 
   /// Keeps `bytes` beside the list, then replaces the list only if it still holds them.
   /// Two writes rather than a batch, whose renames can't be undone, so the copy is on disk
-  /// first. Revisions can't hold it: they refuse anything under `.studio`.
+  /// first. Neither reloads the notes, so a damaged note can't stop this. Revisions can't hold
+  /// the copy: they refuse anything under `.studio`.
   func replace(unreadable bytes: Data) -> Bool {
     defer { load() }
     let copyPath = Self.copyPath(for: bytes)
     if store.readFileBytes(path: copyPath) != bytes {
-      let copy = BatchWrite(path: copyPath, bytes: bytes, expectedHash: nil, expectedMissing: true)
-      guard store.writeBatch(expectedRevision: store.currentRevision(), writes: [copy]),
+      guard store.createRawFile(path: copyPath, bytes: bytes),
         store.readFileBytes(path: copyPath) == bytes
       else { return false }
     }

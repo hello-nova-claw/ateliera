@@ -1124,6 +1124,23 @@ final class VaultStore {
     }
   }
 
+  /// Writes bytes to a vault path that must not exist yet. False on failure (with `error`
+  /// set). Like `writeRawFile`, does NOT reload the note list.
+  func createRawFile(path: String, bytes: Data) -> Bool {
+    guard let vault else {
+      error = "Choose a Studio folder first."
+      return false
+    }
+    do {
+      _ = try vault.writeBinary(path: path, bytes: bytes, createNew: true)
+      error = nil
+      return true
+    } catch {
+      self.error = "\(error)"
+      return false
+    }
+  }
+
   /// Capture a new note with an explicit card type + semantic type + room (e.g. an
   /// Identity Studio truth). Like `capture`, but not forced to the Inbox capture
   /// defaults. Writes to the room's folder and reloads.
