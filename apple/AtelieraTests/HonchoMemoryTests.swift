@@ -108,6 +108,26 @@ final class HonchoMemoryTests: XCTestCase {
       "https://memory.example/v3/workspaces/garden/sessions/ateliera-x")
   }
 
+  func testANameThatCouldChangeTheAddressIsNeverSent() async throws {
+    let account = try MemoryFixture.account()
+    for name in ["..", ".", "", "a/b", "a%2Fb", "a?b", "a\n"] {
+      await assertThrows(.unreachable, [.init(status: 202)]) {
+        try await $0.delete(name, from: account)
+      }
+      XCTAssertTrue(StubServer.seen.isEmpty, name)
+    }
+  }
+
+  func testTheAddressShownSaysExactlyWhere() throws {
+    let cases = [
+      ("https://api.honcho.dev", "api.honcho.dev"), ("https://api.honcho.dev/", "api.honcho.dev"),
+      ("https://memory.example:8443/team-a", "memory.example:8443/team-a"),
+    ]
+    for (server, shown) in cases {
+      XCTAssertEqual(try MemoryFixture.account(server: server).address, shown)
+    }
+  }
+
   func testARedirectIsRefusedAndNeverFollowed() async throws {
     let account = try MemoryFixture.account()
     await assertThrows(

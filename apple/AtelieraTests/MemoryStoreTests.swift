@@ -66,7 +66,7 @@ final class MemoryStoreTests: XCTestCase {
     let copy = try XCTUnwrap(setup.memory.shared?.first)
     XCTAssertEqual(setup.service.copies.keys.first, copy.session)
     XCTAssertEqual(copy.workspace, "garden")
-    XCTAssertEqual(copy.host, "memory.example")
+    XCTAssertEqual(copy.address, "memory.example")
     XCTAssertFalse(copy.session.contains(copy.noteId))
     let text = try XCTUnwrap(setup.store.readRawFile(path: ShareRecord.path)?.text)
     for secret in ["An invented line", MemoryFixture.key, "Robin", "Wren"] {
@@ -189,10 +189,47 @@ final class MemoryStoreTests: XCTestCase {
       XCTFail("Expected the delete to be refused")
     } catch {
       XCTAssertEqual(
-        error as? MemoryError, .sharedElsewhere(host: "memory.example", workspace: "garden"))
+        error as? MemoryError, .sharedElsewhere(address: "memory.example", workspace: "garden"))
     }
     XCTAssertEqual(setup.service.calls, calls)
     XCTAssertEqual(setup.memory.shared, [copy])
+  }
+
+  // The record is a vault file, so an import or another app can change it. A name like
+  // ".." would turn deleting a copy into deleting the whole workspace.
+  func testACopyAtelieraDidNotNameIsNotOnTheRecord() async throws {
+    let setup = try makeSetup()
+    try await setup.memory.share(entry(setup), from: setup.path)
+    let copy = try XCTUnwrap(setup.memory.shared?.first)
+    let raw = try XCTUnwrap(setup.store.readRawFile(path: ShareRecord.path))
+    for name in ["..", ".", "", "someone-elses-session", "ateliera-", "\(copy.session)/../.."] {
+      let text = raw.text.replacingOccurrences(of: copy.session, with: name)
+      XCTAssertEqual(ShareRecord.parse(text), [], name)
+    }
+    XCTAssertEqual(ShareRecord.parse(raw.text), [copy])
+  }
+
+  func testForgettingACopyTakesItOffTheRecordAndSendsNothing() async throws {
+    let setup = try makeSetup()
+    try await setup.memory.share(entry(setup), from: setup.path)
+    let copy = try XCTUnwrap(setup.memory.shared?.first)
+    try setup.memory.connect(MemoryFixture.connection(workspace: "orchard"))
+    let calls = setup.service.calls
+    try setup.memory.forget(copy)
+    XCTAssertEqual(setup.memory.shared, [])
+    XCTAssertEqual(setup.service.calls, calls)
+  }
+
+  // The keychain can't be read while the device is locked, which isn't being disconnected.
+  func testAConnectionThatCouldNotBeReadIsTriedAgain() throws {
+    let setup = try makeSetup()
+    setup.vault.fails = true
+    let memory = MemoryStore(
+      store: setup.store, service: setup.service, vault: setup.vault, defaults: setup.defaults)
+    XCTAssertNil(memory.connection)
+    setup.vault.fails = false
+    memory.loadRecord()
+    XCTAssertEqual(memory.connection, try MemoryFixture.connection())
   }
 
   func testDisconnectingForgetsTheKeyAndKeepsTheRecord() async throws {

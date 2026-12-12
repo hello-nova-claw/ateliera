@@ -76,7 +76,10 @@ final class StubVault: ConnectionVault {
   var fails = false
   struct Failure: Error {}
 
-  func read() throws -> MemoryConnection? { connection }
+  func read() throws -> MemoryConnection? {
+    if fails { throw Failure() }
+    return connection
+  }
   func save(_ connection: MemoryConnection) throws {
     if fails { throw Failure() }
     self.connection = connection
