@@ -219,6 +219,59 @@ final class AiAccessTests: XCTestCase {
     XCTAssertEqual(access.config.neverRooms, AiAccessStore.rooms.map(\.key).sorted())
   }
 
+  // A newer app's list, or one damaged past reading as text, must not be lost.
+  func testStartingAgainKeepsACopyOfTheFileItReplaces() throws {
+    for bytes in [Data("{\"version\":2}".utf8), Data([0xFF, 0x00, 0x7B])] {
+      let (dir, store) = try openStore()
+      defer { try? FileManager.default.removeItem(at: dir) }
+      let file = dir.appendingPathComponent(AiAccessConfig.path)
+      let folder = file.deletingLastPathComponent()
+      try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+      try bytes.write(to: file)
+      let access = AiAccessStore(store: store)
+      XCTAssertEqual(access.config, .unreadable)
+
+      XCTAssertTrue(access.startAgain())
+      XCTAssertEqual(access.config.neverRooms, AiAccessStore.rooms.map(\.key).sorted())
+      let copies = try FileManager.default.contentsOfDirectory(atPath: folder.path)
+        .filter { $0 != file.lastPathComponent }
+      XCTAssertEqual(copies.count, 1)
+      let copy = try XCTUnwrap(copies.first)
+      XCTAssertEqual(try Data(contentsOf: folder.appendingPathComponent(copy)), bytes)
+      XCTAssertEqual(PortableManifest.disposition(".studio/config/\(copy)"), .include)
+
+      // The same damage again reuses the copy rather than failing on it.
+      try bytes.write(to: file)
+      XCTAssertTrue(access.startAgain())
+      XCTAssertTrue(access.config.readable)
+    }
+  }
+
+  func testStartingAgainLeavesAListThatHasBecomeReadable() throws {
+    let (dir, store) = try openStore()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let file = dir.appendingPathComponent(AiAccessConfig.path)
+    _ = store.writeRawFile(
+      path: AiAccessConfig.path, text: "{", expectedHash: nil, createNew: true)
+    let access = AiAccessStore(store: store)
+    try Data(AiAccessConfig.serialize(["inbox"]).utf8).write(to: file)
+
+    XCTAssertTrue(access.startAgain())
+    XCTAssertEqual(access.config.neverRooms, ["inbox"])
+  }
+
+  func testStartingAgainAfterTheFileHasGoneClosesEveryRoom() throws {
+    let (dir, store) = try openStore()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    XCTAssertTrue(AiAccessStore(store: store).startAgain())
+    XCTAssertEqual(
+      AiAccessStore(store: store).config.neverRooms, AiAccessStore.rooms.map(\.key).sorted())
+  }
+
+  func testStartingAgainWithNoVaultFails() {
+    XCTAssertFalse(AiAccessStore(store: VaultStore(discovering: false)).startAgain())
+  }
+
   func testEveryRoomThatHoldsNotesIsOfferedOnce() {
     XCTAssertEqual(
       AiAccessStore.rooms.map(\.key),
