@@ -59,6 +59,12 @@ struct AiAccessConfig: Equatable {
     return "{\n  \"version\": 1,\n  \"neverRooms\": \(rooms)\n}\n"
   }
 
+  /// The list in a file's own bytes, which must be UTF-8 as the vault core reads it.
+  static func parse(_ bytes: Data) -> AiAccessConfig {
+    guard let text = String(bytes: bytes, encoding: .utf8) else { return .unreadable }
+    return parse(text)
+  }
+
   static func parse(_ text: String) -> AiAccessConfig {
     struct Stored: Decodable {
       let version: Int
@@ -137,31 +143,45 @@ extension NotePrivacy {
   }
 
   /// Replaces a list that can't be read with one that closes every room, so nothing opens
-  /// without the person choosing it. The old file is copied beside it in the same batch,
-  /// byte for byte: revisions don't cover `.studio`, and it may be a newer app's list.
+  /// without the person choosing it. False, with the file left as it was, if a copy of it
+  /// can't be kept or it changes meanwhile.
   @discardableResult
   func startAgain() -> Bool {
-    load()
-    let everyRoom = Self.rooms.map(\.key).sorted()
+    defer { load() }
     guard let bytes = store.readFileBytes(path: AiAccessConfig.path) else {
-      return write(everyRoom)
+      // Only a file that has gone may be written afresh, not one that won't read.
+      guard store.fileExists(path: AiAccessConfig.path) == false else { return false }
+      return closeEveryRoom(replacing: nil)
     }
     // It may have arrived whole, through iCloud or another app, since the person looked.
-    guard !config.readable else { return true }
-    let hash = VaultExporter.sha256Hex(bytes)
-    let copyPath = ".studio/config/ai-access-unreadable-\(hash.prefix(12)).json"
-    var writes = [
-      BatchWrite(
-        path: AiAccessConfig.path, bytes: Data(AiAccessConfig.serialize(everyRoom).utf8),
-        expectedHash: hash, expectedMissing: false)
-    ]
+    guard !AiAccessConfig.parse(bytes).readable else { return true }
+    return replace(unreadable: bytes)
+  }
+
+  /// Keeps `bytes` beside the list, then replaces the list only if it still holds them.
+  /// Two writes rather than a batch, whose renames can't be undone, so the copy is on disk
+  /// first. Revisions can't hold it: they refuse anything under `.studio`.
+  func replace(unreadable bytes: Data) -> Bool {
+    defer { load() }
+    let copyPath = Self.copyPath(for: bytes)
     if store.readFileBytes(path: copyPath) != bytes {
-      writes.append(
-        BatchWrite(path: copyPath, bytes: bytes, expectedHash: nil, expectedMissing: true))
+      let copy = BatchWrite(path: copyPath, bytes: bytes, expectedHash: nil, expectedMissing: true)
+      guard store.writeBatch(expectedRevision: store.currentRevision(), writes: [copy]),
+        store.readFileBytes(path: copyPath) == bytes
+      else { return false }
     }
-    let saved = store.writeBatch(expectedRevision: store.currentRevision(), writes: writes)
-    load()
-    return saved
+    return closeEveryRoom(replacing: VaultExporter.sha256Hex(bytes))
+  }
+
+  /// Named by its contents, so the same damage twice keeps one copy.
+  static func copyPath(for bytes: Data) -> String {
+    ".studio/config/ai-access-unreadable-\(VaultExporter.sha256Hex(bytes).prefix(12)).json"
+  }
+
+  private func closeEveryRoom(replacing hash: String?) -> Bool {
+    store.writeRawFile(
+      path: AiAccessConfig.path, text: AiAccessConfig.serialize(Self.rooms.map(\.key).sorted()),
+      expectedHash: hash, createNew: hash == nil) != nil
   }
 
   private func write(_ rooms: [String]) -> Bool {

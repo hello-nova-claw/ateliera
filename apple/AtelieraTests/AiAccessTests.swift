@@ -270,6 +270,50 @@ final class AiAccessTests: XCTestCase {
     XCTAssertEqual(access.config.neverRooms, ["inbox"])
   }
 
+  // The bytes judged unreadable are the only ones it may replace.
+  func testAListThatArrivesWhileStartingAgainIsKept() throws {
+    let (dir, store) = try openStore()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    _ = store.writeRawFile(
+      path: AiAccessConfig.path, text: AiAccessConfig.serialize(["inbox"]), expectedHash: nil,
+      createNew: true)
+    let access = AiAccessStore(store: store)
+
+    XCTAssertFalse(access.replace(unreadable: Data("{".utf8)))
+    XCTAssertEqual(access.config.neverRooms, ["inbox"])
+  }
+
+  func testNothingIsReplacedWhenTheCopyCannotBeKept() throws {
+    let (dir, store) = try openStore()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let bytes = Data([0xFF, 0x00, 0x7B])
+    let file = dir.appendingPathComponent(AiAccessConfig.path)
+    // A folder where the copy would go, so writing it fails.
+    let copy = dir.appendingPathComponent(AiAccessStore.copyPath(for: bytes))
+    try FileManager.default.createDirectory(at: copy, withIntermediateDirectories: true)
+    try bytes.write(to: file)
+    let access = AiAccessStore(store: store)
+
+    XCTAssertFalse(access.startAgain())
+    XCTAssertEqual(try Data(contentsOf: file), bytes)
+    XCTAssertEqual(access.config, .unreadable)
+  }
+
+  func testNothingIsReplacedWhenTheFileCannotBeRead() throws {
+    let (dir, store) = try openStore()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    // A folder in its place exists, but has no bytes to copy.
+    let file = dir.appendingPathComponent(AiAccessConfig.path)
+    try FileManager.default.createDirectory(at: file, withIntermediateDirectories: true)
+    let access = AiAccessStore(store: store)
+
+    XCTAssertFalse(access.startAgain())
+    XCTAssertEqual(access.config, .unreadable)
+    var isFolder: ObjCBool = false
+    XCTAssertTrue(FileManager.default.fileExists(atPath: file.path, isDirectory: &isFolder))
+    XCTAssertTrue(isFolder.boolValue)
+  }
+
   func testStartingAgainAfterTheFileHasGoneClosesEveryRoom() throws {
     let (dir, store) = try openStore()
     defer { try? FileManager.default.removeItem(at: dir) }
