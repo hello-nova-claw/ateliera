@@ -76,26 +76,29 @@ import Observation
   }
 
   /// Sends an entry the person has just confirmed, in place of any copy already there.
+  /// `note` is what they were shown, which may hold changes that aren't saved.
   func share(_ entry: MemoryEntry, of note: StudioNote, from path: String) async throws {
     guard let connection else { throw MemoryError.notConnected }
-    // Checked again on what is saved, whatever the screen was showing: the note or its
-    // room may have been closed since.
-    guard let saved = openNote(at: path) else { throw MemoryError.keptFromAi }
+    if let reason = reasonNotToSend(note, from: path) { throw reason }
 
     loadRecord()
     guard shared != nil else { throw MemoryError.recordUnreadable }
-    while let old = current(saved.id) { try await stopSharing(old) }
+    while let old = current(note.id) { try await stopSharing(old) }
 
     // On the record before it is sent, so nothing can be out there unlisted.
     let copy = SharedEntry(
-      noteId: saved.id, session: SharedEntry.newSession(),
+      noteId: note.id, session: SharedEntry.newSession(),
       server: connection.account.server, workspace: connection.account.workspace,
       sharedAt: NoteFactory.utcTimestamp())
     try updateRecord { [copy] + $0 }
 
     do {
       try await service.share(entry, as: copy.session, with: connection) {
-        self.openNote(at: path) == nil ? .keptFromAi : nil
+        self.reasonNotToSend(note, from: path) ?? self.reasonItIsNotListed(copy)
+      }
+      // Stopped while the entry was on its way, after the check before it was sent.
+      if reasonItIsNotListed(copy) == .stoppedElsewhere {
+        throw ShareFailure(reason: .stoppedElsewhere, remains: .perhapsTheEntry)
       }
     } catch {
       let failure =
@@ -107,23 +110,34 @@ import Observation
   }
 
   /// Removes whatever a failed share left in the memory. If that fails too, the copy stays
-  /// on the record, so the person can still delete it later.
+  /// on the record, or goes back on it, so the person can still delete it later.
   private func takeBack(_ copy: SharedEntry, after failure: ShareFailure) async throws {
     if failure.remains == .nothing { return try forget(copy) }
     do {
       try await stopSharing(copy)
     } catch {
+      try? updateRecord { $0.contains { $0.session == copy.session } ? $0 : [copy] + $0 }
       throw failure.remains == .perhapsTheEntry
         ? MemoryError.mayHaveArrived : MemoryError.emptyCopyLeft
     }
   }
 
-  /// The note as it is saved now, or nil if it is kept from AI or can't be read.
-  private func openNote(at path: String) -> StudioNote? {
-    guard let saved = store.beginEdit(path: path)?.note,
-      AiAccessStore(store: store).config.mayRead(saved)
-    else { return nil }
-    return saved
+  /// Why this note may not be sent now, or nil. Both what the person was shown and what is
+  /// saved have to be open: either may be in a room the other isn't.
+  private func reasonNotToSend(_ shown: StudioNote, from path: String) -> MemoryError? {
+    guard let saved = store.beginEdit(path: path)?.note, saved.id == shown.id else {
+      return .entryMoved
+    }
+    let access = AiAccessStore(store: store).config
+    return access.mayRead(saved) && access.mayRead(shown) ? nil : .keptFromAi
+  }
+
+  /// Another device can stop a share before there is anything in the memory to delete, which
+  /// only takes it off the record.
+  private func reasonItIsNotListed(_ copy: SharedEntry) -> MemoryError? {
+    loadRecord()
+    guard let shared else { return .recordUnreadable }
+    return shared.contains { $0.session == copy.session } ? nil : .stoppedElsewhere
   }
 
   /// Deletes a shared copy from the memory, then from the record. If the memory doesn't
