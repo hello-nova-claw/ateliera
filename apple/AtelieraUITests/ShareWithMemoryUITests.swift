@@ -8,10 +8,11 @@ final class ShareWithMemoryUITests: XCTestCase {
 
   override func setUp() { continueAfterFailure = false }
 
-  private func launch(memory: String? = nil) -> XCUIApplication {
+  private func launch(memory: String? = nil, release: String? = nil) -> XCUIApplication {
     let app = XCUIApplication()
     app.launchEnvironment["ATELIERA_UITEST"] = "1"
     app.launchEnvironment["ATELIERA_UITEST_MEMORY"] = memory
+    app.launchEnvironment["ATELIERA_UITEST_RELEASE"] = release
     app.launch()
     return app
   }
@@ -38,14 +39,19 @@ final class ShareWithMemoryUITests: XCTestCase {
 
   // The names that come back belong to what was typed when they were asked for.
   func testTheAccountCannotChangeWhileItsNamesAreLookedUp() {
-    let app = launch(memory: "held")
+    let release = "ateliera.uitest.\(UUID().uuidString)"
+    var token: Int32 = 0
+    notify_register_check(release, &token)
+    defer { notify_cancel(token) }
+    let app = launch(memory: "1", release: release)
     openMemorySettings(in: app)
     enterAccount(in: app)
     let workspace = app.textFields["memory-workspace"]
     XCTAssertFalse(app.buttons["memory-continue"].isEnabled, "Still looking")
     XCTAssertFalse(workspace.isEnabled)
     XCTAssertFalse(app.secureTextFields["memory-key"].isEnabled)
-    notify_post("ateliera.uitest.release-names")
+    notify_set_state(token, 1)
+    notify_post(release)
     XCTAssertTrue(app.buttons["memory-person"].waitForExistence(timeout: 5))
   }
 

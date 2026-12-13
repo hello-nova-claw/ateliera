@@ -2,12 +2,11 @@ import Foundation
 import notify
 
 // An invented memory for UI tests, chosen by ATELIERA_UITEST_MEMORY, so no test needs a
-// server, a key or the keychain. "connected" starts with it already connected, and "held"
-// lists its names only once the test posts `release`.
+// server, a key or the keychain. "connected" starts with it already connected. With
+// ATELIERA_UITEST_RELEASE, it lists its names only once the test has released that name.
 final class FakeMemory: MemoryService, ConnectionVault {
   private var connection: MemoryConnection?
-  private var held = false
-  static let release = "ateliera.uitest.release-names"
+  private var release: String?
 
   static func forUITests(
     _ environment: [String: String] = ProcessInfo.processInfo.environment
@@ -15,7 +14,7 @@ final class FakeMemory: MemoryService, ConnectionVault {
     guard environment["ATELIERA_UITEST"] == "1", let mode = environment["ATELIERA_UITEST_MEMORY"]
     else { return nil }
     let fake = FakeMemory()
-    fake.held = mode == "held"
+    fake.release = environment["ATELIERA_UITEST_RELEASE"]
     if mode == "connected",
       let account = MemoryAccount(
         server: "https://memory.example", workspace: "garden", key: "invented")
@@ -27,17 +26,26 @@ final class FakeMemory: MemoryService, ConnectionVault {
   }
 
   func names(in account: MemoryAccount) async throws -> [String] {
-    if held { await Self.released() }
+    if let release { await Self.released(release) }
     return ["Finch", "Robin", "Wren"]
   }
 
-  private static func released() async {
+  /// Returns once the name's state is 1. The state stays set, so it doesn't matter whether
+  /// the test releases it before or after this starts to wait.
+  @MainActor private static func released(_ name: String) async {
     await withCheckedContinuation { (waiting: CheckedContinuation<Void, Never>) in
-      var token: Int32 = 0
-      notify_register_dispatch(release, &token, .main) { token in
+      var held: CheckedContinuation<Void, Never>? = waiting
+      func check(_ token: Int32) {
+        var state: UInt64 = 0
+        notify_get_state(token, &state)
+        guard state == 1, let waiting = held else { return }
+        held = nil
         notify_cancel(token)
         waiting.resume()
       }
+      var token: Int32 = 0
+      notify_register_dispatch(name, &token, .main) { check($0) }
+      check(token)
     }
   }
 
