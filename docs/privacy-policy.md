@@ -79,7 +79,7 @@ You can lock Ateliera with Face ID, Touch ID or your device passcode. While the 
 
 - **Export:** Settings > Export a backup makes a ZIP of your whole vault and settings, in open formats (Markdown, JSON and your original images). You choose where it goes.
 - **Delete:** Settings > Delete everything removes every entry, earlier version, deleted entry, setting and draft from the app. Copies you have made yourself, such as an iCloud Drive vault on another device or an exported backup, are yours to delete.
-- **Deleting the app** also removes everything it keeps on that device. A vault in iCloud Drive or another folder you chose stays there until you delete it.
+- **Deleting the app** also removes everything it keeps on that device, except the connection to your memory service, if you made one. Your device's keychain keeps that until you install and open Ateliera again, which removes it. To remove it straight away, choose Disconnect in Settings > Your memory before you delete the app. A vault in iCloud Drive or another folder you chose stays there until you delete it.
 
 ## Children
 

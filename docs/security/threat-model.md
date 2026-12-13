@@ -169,11 +169,11 @@ Added 12 December 2026, for #279. The Apple app can send one entry at a time to 
 | Threat | Control |
 | --- | --- |
 | An entry is sent by mistake, or more than was shown | Nothing is automatic. The preview and the request are the same value. Each share is confirmed by itself. |
-| A note kept from AI is sent | Something to send can only be made from an open note. The saved note and the room list are read again as it goes. Anything unreadable counts as closed. |
+| A note kept from AI is sent | Something to send can only be made from an open note. The saved note and the room list are read again when the person confirms, and once more right before the text is sent. Anything unreadable counts as closed. |
 | The key leaks | One keychain item, `WhenUnlockedThisDeviceOnly`, not synced. It is kept out of printed values, errors, the vault and exports. |
 | The server passes the entry on, or the connection is read | HTTPS only, with the system's certificate checks. Redirects are refused. No cookies, cache or stored credentials. |
-| The server's reply attacks the app | The reply is decoded to a list of names, or ignored. Its error text is never shown. At most ten pages of names are read. |
-| An entry is out there unlisted | It goes on the record before it is sent, and comes off only when the service confirms the delete or it can't have arrived. |
+| The server's reply attacks the app | The reply is decoded to a list of names, or ignored. Its error text is never shown. At most 50 pages of names are read, and a longer list is refused, not cut short. |
+| An entry is out there unlisted | It goes on the record before it is sent. If sharing fails, it comes off only when the service confirms the delete or nothing can have been made there. |
 | A changed record, for example from an import, makes a delete remove something else | Only copies named by Ateliera (`ateliera-` and a UUID) are read from the record, and a request with any other kind of name in its address isn't sent. |
 | A delete looks done when it isn't | A copy can only be deleted through the workspace it went to. |
 
