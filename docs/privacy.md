@@ -89,6 +89,7 @@ The location permission text says location "stays on your device". That is wrong
 - Input: the season, moon phase, standard micro-season, climate band, hemisphere and home place name.
 - Never input: journal text, cycle data or birth details.
 - Output: micro-season wording shown in the almanac and season views, cached in the vault. It is never written into a note. `Ateliera/Rhythm/FoundationModelsPersonalizer.swift`.
+- Notes kept from AI: a note's `privacy.ai_access: never`, or a room listed in `.studio/config/ai-access.json`. The user sets them in a note's Details and in Settings > Keep from AI. If that list can't be read and the user starts it again, the old file stays in `.studio/config/` as `ai-access-unreadable-<hash>.json`, and is exported with the vault. It holds room names only, unless something else wrote to it. No feature gives notes to a model today; any that does has to ask `AiAccessConfig.mayRead` first. `Ateliera/AI/AiAccess.swift`.
 
 ### Export and delete
 

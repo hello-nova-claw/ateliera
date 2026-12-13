@@ -6,6 +6,8 @@ import SwiftUI
 // change round-trips byte-identically.
 struct MetadataEditorView: View {
   @Binding var note: StudioNote
+  // Which rooms are kept from AI, so the note can say when its room already decides.
+  let aiAccess: AiAccessConfig
   @Environment(\.studioTheme) private var theme
 
   var body: some View {
@@ -52,9 +54,20 @@ struct MetadataEditorView: View {
         rawPicker(
           "Sensitivity", selection: $note.privacy.sensitivity,
           options: Sensitivity.allCases.map(\.rawValue))
-        rawPicker(
-          "AI access", selection: $note.privacy.aiAccess, options: AiAccess.allCases.map(\.rawValue)
-        )
+        Toggle("Keep from AI", isOn: $note.privacy.keptFromAi)
+          .accessibilityIdentifier("metadata-keep-from-ai")
+        switch aiAccess.closure(of: note) {
+        case .room:
+          Text("Already kept from AI by one of its rooms, in Settings.")
+            .font(.footnote)
+            .accessibilityIdentifier("metadata-kept-by-room")
+        case .unreadable:
+          Text("Kept from AI for now, because Ateliera can't read that setting.")
+            .font(.footnote)
+            .accessibilityIdentifier("metadata-kept-unreadable")
+        case .note, nil:
+          EmptyView()
+        }
       }
 
       Section("Display") {
