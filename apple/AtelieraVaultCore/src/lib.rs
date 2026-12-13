@@ -891,6 +891,25 @@ mod tests {
     }
 
     #[test]
+    fn a_folder_that_cannot_be_opened_is_not_an_absent_file() {
+        use std::os::unix::fs::PermissionsExt;
+        let tv = TempVault::new();
+        assert!(!tv.vault.exists("closed/a.md".into()).unwrap());
+        tv.vault
+            .write_text("closed/a.md".into(), "hello\n".into(), None, true)
+            .unwrap();
+        let folder = tv.path.join("closed");
+        let set_mode = |mode| {
+            std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(mode)).unwrap();
+        };
+        set_mode(0o000);
+        let found = tv.vault.exists("closed/a.md".into());
+        set_mode(0o755);
+        assert!(found.is_err(), "got {found:?}");
+        assert!(tv.vault.exists("closed/a.md".into()).unwrap());
+    }
+
+    #[test]
     fn creates_a_note_and_reads_it_back() {
         let tv = TempVault::new();
         let outcome = tv
