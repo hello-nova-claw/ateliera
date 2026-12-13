@@ -14,6 +14,14 @@ import Observation
   @ObservationIgnored private let defaults: UserDefaults
   @ObservationIgnored private let now: () -> Date
   @ObservationIgnored private var revision: String?
+  /// Copies this store sent itself, so it knows when they have stopped arriving.
+  @ObservationIgnored private var sentHere: Set<String> = []
+
+  /// How long after listing a copy its text may still be sent. One request takes at most a
+  /// minute, so nothing arrives later than `settled`.
+  private static let sendLimit: TimeInterval = 2 * 60
+  /// How long another device keeps a copy on the record, whatever it has deleted.
+  private static let settled: TimeInterval = 5 * 60
 
   /// Says only that this install made a connection. The keychain outlives the app, so a
   /// connection without this mark was left by an install since deleted.
@@ -93,10 +101,12 @@ import Observation
       server: connection.account.server, workspace: connection.account.workspace,
       sharedAt: NoteFactory.utcTimestamp(now()))
     try updateRecord { [copy] + $0 }
+    sentHere.insert(copy.session)
 
     do {
       try await service.share(entry, as: copy.session, with: connection) {
         self.reasonNotToSend(note, from: path) ?? self.reasonItIsNotListed(copy)
+          ?? (self.wasListed(copy, within: Self.sendLimit) ? nil : .noReply)
       }
       // Stopped while the entry was on its way, after the check before it was sent.
       if reasonItIsNotListed(copy) == .stoppedElsewhere {
@@ -142,13 +152,22 @@ import Observation
     return shared.contains { $0.session == copy.session } ? nil : .stoppedElsewhere
   }
 
+  private func wasListed(_ copy: SharedEntry, within limit: TimeInterval) -> Bool {
+    guard let listed = NoteTime.instant(copy.sharedAt) else { return false }
+    return abs(now().timeIntervalSince(listed)) < limit
+  }
+
   /// Deletes a shared copy from the memory, then from the record. If the memory doesn't
-  /// confirm it, the record still says the entry is shared.
+  /// confirm it, the record still says the entry is shared. It also does while another device
+  /// may still be sending it, because that device may not have heard that it was stopped.
   func stopSharing(_ copy: SharedEntry) async throws {
     guard let account = connection?.account, copy.isIn(account) else {
       throw MemoryError.sharedElsewhere(address: copy.address, workspace: copy.workspace)
     }
     try await service.delete(copy.session, from: account)
+    if !sentHere.contains(copy.session), wasListed(copy, within: Self.settled) {
+      throw MemoryError.mayStillArrive
+    }
     try updateRecord { $0.filter { $0.session != copy.session } }
   }
 
