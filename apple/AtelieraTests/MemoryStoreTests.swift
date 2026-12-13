@@ -15,7 +15,7 @@ final class MemoryStoreTests: XCTestCase {
     let defaults: UserDefaults
     let clock: Clock
   }
-  private final class Clock { var now = MemoryFixture.now }
+  private final class Clock { var now = ContinuousClock.now }
 
   private func makeSetup(connected: Bool = true) throws -> Setup {
     let dir = FileManager.default.temporaryDirectory
@@ -196,13 +196,13 @@ final class MemoryStoreTests: XCTestCase {
   }
 
   // The other device has the record before the copy is in the memory, and what it does to
-  // the record never reaches this one.
+  // the record never reaches this one. The two devices' clocks are years apart.
   func testACopyStillArrivingStaysListedOnTheDeviceThatStopsIt() async throws {
     let sender = try makeSetup()
     let other = try makeSetup()
     let memory = MemoryStore(
       store: other.store, service: sender.service, vault: other.vault, defaults: other.defaults,
-      now: { sender.clock.now })
+      now: { other.clock.now })
     func stop(expecting expected: MemoryError?) async throws {
       let copy = try XCTUnwrap(memory.shared?.first)
       do {
@@ -213,7 +213,10 @@ final class MemoryStoreTests: XCTestCase {
       }
     }
     sender.service.beforeSending = {
-      let synced = sender.store.readRawFile(path: ShareRecord.path)?.text ?? ""
+      let text = sender.store.readRawFile(path: ShareRecord.path)?.text ?? ""
+      let listed = ShareRecord.parse(text)?.first?.sharedAt ?? ""
+      let synced = text.replacingOccurrences(of: listed, with: "2001-01-01T00:00:00.000Z")
+      XCTAssertNotEqual(synced, text)
       XCTAssertNotNil(
         other.store.writeRawFile(
           path: ShareRecord.path, text: synced, expectedHash: nil, createNew: true))
@@ -224,18 +227,38 @@ final class MemoryStoreTests: XCTestCase {
     XCTAssertEqual(sender.service.copies.count, 1)
     XCTAssertEqual(memory.shared?.count, 1, "Still listed, so it can be deleted")
 
-    sender.clock.now += 4 * 60
+    other.clock.now += .seconds(4 * 60)
     try await stop(expecting: .mayStillArrive)
-    sender.clock.now += 60
+    other.clock.now += .seconds(60)
     try await stop(expecting: nil)
     XCTAssertTrue(sender.service.copies.isEmpty)
     XCTAssertEqual(memory.shared, [])
   }
 
+  // Once it has arrived there is nothing to wait for, on any device.
+  func testACopyThatHasArrivedIsStoppedStraightAway() async throws {
+    let setup = try makeSetup()
+    var whileSending: Bool?
+    setup.service.beforeSending = {
+      let text = setup.store.readRawFile(path: ShareRecord.path)?.text
+      whileSending = text.flatMap(ShareRecord.parse)?.first?.sending
+    }
+    try await share(setup)
+    XCTAssertEqual(whileSending, true)
+    let copy = try XCTUnwrap(setup.memory.shared?.first)
+    XCTAssertNil(copy.sending)
+
+    let again = MemoryStore(
+      store: setup.store, service: setup.service, vault: setup.vault, defaults: setup.defaults)
+    try await again.stopSharing(copy)
+    XCTAssertTrue(setup.service.copies.isEmpty)
+    XCTAssertEqual(again.shared, [])
+  }
+
   // Another device trusts that nothing arrives this late.
   func testAnEntryIsNotSentLongAfterItWasListed() async throws {
     let setup = try makeSetup()
-    setup.service.beforeSending = { setup.clock.now += 3 * 60 }
+    setup.service.beforeSending = { setup.clock.now += .seconds(3 * 60) }
     try await assertShareThrows(.noReply, setup)
     XCTAssertTrue(setup.service.copies.isEmpty)
     XCTAssertEqual(setup.memory.shared, [])

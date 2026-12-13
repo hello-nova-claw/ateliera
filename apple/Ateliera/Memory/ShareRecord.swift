@@ -8,6 +8,8 @@ struct SharedEntry: Codable, Equatable, Identifiable {
   let server: URL
   let workspace: String
   let sharedAt: String
+  /// True until the device that sends this copy has finished. Left out once it has.
+  var sending: Bool?
 
   var id: String { session }
   var address: String { MemoryAccount.address(of: server) }
