@@ -20,16 +20,16 @@ final class MemoryStoreTests: XCTestCase {
       .appendingPathComponent("memory-\(UUID().uuidString)", isDirectory: true)
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     addTeardownBlock { try? FileManager.default.removeItem(at: dir) }
-    let store = VaultStore(discovering: false)
+    let suite = "memory-\(UUID().uuidString)"
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+    addTeardownBlock { UserDefaults().removePersistentDomain(forName: suite) }
+    let store = VaultStore(discovering: false, defaults: defaults)
     try store.openForTesting(at: dir)
     XCTAssertTrue(
       store.capture(
         title: nil, body: "An invented line.", room: "uncharted", cardType: "possibility",
         semanticType: "uncharted"))
     let path = try XCTUnwrap(store.notes.first?.id)
-    let suite = "memory-\(UUID().uuidString)"
-    let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-    addTeardownBlock { UserDefaults().removePersistentDomain(forName: suite) }
     let service = StubMemory()
     let vault = StubVault()
     let memory = MemoryStore(store: store, service: service, vault: vault, defaults: defaults)
@@ -54,6 +54,15 @@ final class MemoryStoreTests: XCTestCase {
     } catch {
       XCTAssertEqual(error as? MemoryError, expected, line: line)
     }
+  }
+
+  func testAVaultWithItsOwnDefaultsLeavesTheAppsAlone() throws {
+    let setup = try makeSetup()
+    // The end of the folder's name is in every key kept for a vault, however it's encoded.
+    let vault = setup.dir.lastPathComponent.suffix(12)
+    func keys(_ defaults: [String: Any]) -> [String] { defaults.keys.filter { $0.contains(vault) } }
+    XCTAssertEqual(keys(UserDefaults.standard.dictionaryRepresentation()), [])
+    XCTAssertEqual(keys(setup.defaults.dictionaryRepresentation()).count, 2)
   }
 
   func testSharingSendsTheEntryAndRecordsItWithoutItsTextOrTheKey() async throws {

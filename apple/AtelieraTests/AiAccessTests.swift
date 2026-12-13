@@ -161,7 +161,10 @@ final class AiAccessTests: XCTestCase {
     let dir = FileManager.default.temporaryDirectory
       .appendingPathComponent("ai-access-\(UUID().uuidString)", isDirectory: true)
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-    let store = VaultStore(discovering: false)
+    let suite = "ai-access-\(UUID().uuidString)"
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+    addTeardownBlock { UserDefaults().removePersistentDomain(forName: suite) }
+    let store = VaultStore(discovering: false, defaults: defaults)
     try store.openForTesting(at: dir)
     return (dir, store)
   }
