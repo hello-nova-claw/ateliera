@@ -45,28 +45,28 @@ struct MemoryEntry: Equatable {
   /// Honcho's limit for one message, counted in Unicode scalars as its server does.
   static let partLimit = 25_000
 
-  /// Cuts at the last line break that fits, or mid-line when there is none. Joining the
-  /// parts gives the text back.
+  /// Cuts at the last line break that fits, or mid-line when there is none. A character is
+  /// only cut when it is longer than a whole part. Joining the parts gives the text back.
   static func split(_ text: String, limit: Int = partLimit) -> [String] {
     var parts: [String] = []
     var part = ""
     var length = 0
+    func cut(at end: String.Index) {
+      parts.append(String(part[..<end]))
+      part = String(part[end...])
+      length = part.unicodeScalars.count
+    }
     for character in text {
       let size = character.unicodeScalars.count
-      if length + size > limit, !part.isEmpty {
-        if let line = part.lastIndex(where: \.isNewline) {
-          let next = part.index(after: line)
-          let rest = String(part[next...])
-          parts.append(String(part[..<next]))
-          part = rest
-        } else {
-          parts.append(part)
-          part = ""
-        }
-        length = part.unicodeScalars.count
+      if length + size > limit, let line = part.lastIndex(where: \.isNewline) {
+        cut(at: part.index(after: line))
       }
-      part.append(character)
-      length += size
+      if length + size > limit, !part.isEmpty { cut(at: part.endIndex) }
+      for scalar in character.unicodeScalars {
+        if length == limit { cut(at: part.endIndex) }
+        part.unicodeScalars.append(scalar)
+        length += 1
+      }
     }
     if !part.isEmpty { parts.append(part) }
     return parts
