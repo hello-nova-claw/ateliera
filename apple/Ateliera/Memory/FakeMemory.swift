@@ -1,11 +1,13 @@
 import Foundation
+import notify
 
 // An invented memory for UI tests, chosen by ATELIERA_UITEST_MEMORY, so no test needs a
-// server, a key or the keychain. "connected" starts with it already connected, and "slow"
-// takes a few seconds to list its names.
+// server, a key or the keychain. "connected" starts with it already connected, and "held"
+// lists its names only once the test posts `release`.
 final class FakeMemory: MemoryService, ConnectionVault {
   private var connection: MemoryConnection?
-  private var delay: Duration = .zero
+  private var held = false
+  static let release = "ateliera.uitest.release-names"
 
   static func forUITests(
     _ environment: [String: String] = ProcessInfo.processInfo.environment
@@ -13,7 +15,7 @@ final class FakeMemory: MemoryService, ConnectionVault {
     guard environment["ATELIERA_UITEST"] == "1", let mode = environment["ATELIERA_UITEST_MEMORY"]
     else { return nil }
     let fake = FakeMemory()
-    if mode == "slow" { fake.delay = .seconds(8) }
+    fake.held = mode == "held"
     if mode == "connected",
       let account = MemoryAccount(
         server: "https://memory.example", workspace: "garden", key: "invented")
@@ -25,9 +27,20 @@ final class FakeMemory: MemoryService, ConnectionVault {
   }
 
   func names(in account: MemoryAccount) async throws -> [String] {
-    try await Task.sleep(for: delay)
+    if held { await Self.released() }
     return ["Finch", "Robin", "Wren"]
   }
+
+  private static func released() async {
+    await withCheckedContinuation { (waiting: CheckedContinuation<Void, Never>) in
+      var token: Int32 = 0
+      notify_register_dispatch(release, &token, .main) { token in
+        notify_cancel(token)
+        waiting.resume()
+      }
+    }
+  }
+
   func share(
     _ entry: MemoryEntry, as session: String, with connection: MemoryConnection,
     lastCheck: @MainActor @Sendable () -> MemoryError?

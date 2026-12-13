@@ -1,4 +1,5 @@
 import XCTest
+import notify
 
 // Connecting a memory, sharing an entry after seeing what will be sent, and taking it back
 // (#279). The memory is invented: ATELIERA_UITEST_MEMORY keeps the test off the network.
@@ -37,14 +38,15 @@ final class ShareWithMemoryUITests: XCTestCase {
 
   // The names that come back belong to what was typed when they were asked for.
   func testTheAccountCannotChangeWhileItsNamesAreLookedUp() {
-    let app = launch(memory: "slow")
+    let app = launch(memory: "held")
     openMemorySettings(in: app)
     enterAccount(in: app)
     let workspace = app.textFields["memory-workspace"]
     XCTAssertFalse(app.buttons["memory-continue"].isEnabled, "Still looking")
     XCTAssertFalse(workspace.isEnabled)
     XCTAssertFalse(app.secureTextFields["memory-key"].isEnabled)
-    XCTAssertTrue(app.buttons["memory-person"].waitForExistence(timeout: 30))
+    notify_post("ateliera.uitest.release-names")
+    XCTAssertTrue(app.buttons["memory-person"].waitForExistence(timeout: 5))
   }
 
   func testAnEntryKeptFromAiHasNoShareButton() {
