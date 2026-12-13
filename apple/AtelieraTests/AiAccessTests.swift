@@ -161,7 +161,7 @@ final class AiAccessTests: XCTestCase {
     let dir = FileManager.default.temporaryDirectory
       .appendingPathComponent("ai-access-\(UUID().uuidString)", isDirectory: true)
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-    let store = VaultStore()
+    let store = VaultStore(discovering: false)
     try store.openForTesting(at: dir)
     return (dir, store)
   }
@@ -281,6 +281,21 @@ final class AiAccessTests: XCTestCase {
 
     XCTAssertFalse(access.replace(unreadable: Data("{".utf8)))
     XCTAssertEqual(access.config.neverRooms, ["inbox"])
+  }
+
+  func testAFolderThatCannotBeOpenedKeepsEveryRoomClosed() throws {
+    let (dir, store) = try openStore()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    XCTAssertTrue(AiAccessStore(store: store).setRoom("inbox", keptFromAi: true))
+    let folder = dir.appendingPathComponent(".studio/config").path
+    try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: folder)
+    defer {
+      try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder)
+    }
+
+    XCTAssertNil(store.fileExists(path: AiAccessConfig.path))
+    XCTAssertEqual(AiAccessStore(store: store).config, .unreadable)
+    XCTAssertFalse(AiAccessStore(store: store).startAgain())
   }
 
   func testAnUnreadableNoteElsewhereDoesNotStopStartingAgain() throws {
