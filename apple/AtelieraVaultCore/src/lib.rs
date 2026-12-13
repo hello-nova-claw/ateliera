@@ -390,14 +390,20 @@ impl Vault {
         })
     }
 
-    /// Whether a path exists (false, not an error, for missing parents).
+    /// Whether a path exists. A missing parent means false; a parent that can't be
+    /// opened is an error, because what it holds can't be told.
     pub fn exists(&self, path: String) -> Result<bool, VaultError> {
-        let parent = match open_parent(&self.root, &path, false) {
-            Ok(parent) => parent,
-            Err(VaultError::Unavailable) => return Ok(false),
-            Err(other) => return Err(other),
-        };
-        match parent.directory.symlink_metadata(&parent.basename) {
+        validate_relative(&path)?;
+        let (folders, basename) = path.rsplit_once('/').unwrap_or(("", path.as_str()));
+        let mut current = self.root.try_clone().map_err(|_| VaultError::Unavailable)?;
+        for folder in folders.split('/').filter(|folder| !folder.is_empty()) {
+            current = match current.open_dir_nofollow(folder) {
+                Ok(next) => next,
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+                Err(error) => return Err(map_path_error(error)),
+            };
+        }
+        match current.symlink_metadata(basename) {
             Ok(metadata) if metadata.file_type().is_symlink() => Err(VaultError::PathEscape),
             Ok(_) => Ok(true),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
