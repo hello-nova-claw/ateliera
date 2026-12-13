@@ -9,7 +9,8 @@ import Foundation
 final class HonchoMemory: MemoryService {
   static let defaultServer = "https://api.honcho.dev"
   private static let pageSize = 100
-  private static let pageLimit = 10
+  /// Far more names than anyone can pick from. Stops a server that never runs out of pages.
+  private static let pageLimit = 50
   /// How many messages Honcho takes in one request.
   private static let messageLimit = 100
 
@@ -41,15 +42,20 @@ final class HonchoMemory: MemoryService {
         throw MemoryError.unexpectedReply
       }
       names += found.items.map(\.id)
-      if found.items.count < Self.pageSize { break }
+      if found.items.count < Self.pageSize {
+        return Array(Set(names)).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+      }
     }
-    return Array(Set(names)).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+    throw MemoryError.tooManyNames  // a short list would look like the whole one
   }
 
-  func share(_ entry: MemoryEntry, as session: String, with connection: MemoryConnection)
-    async throws
-  {
-    guard entry.parts.count <= Self.messageLimit else { throw MemoryError.tooLong }
+  func share(
+    _ entry: MemoryEntry, as session: String, with connection: MemoryConnection,
+    ifStillAllowed allowed: @MainActor @Sendable () -> Bool
+  ) async throws {
+    guard entry.parts.count <= Self.messageLimit else {
+      throw ShareFailure(reason: .tooLong, remains: .nothing)
+    }
     let written = entry.written.map(Self.utc)
     // The agents have to be in the session, watching the person, or they learn nothing.
     var peers = [
@@ -59,8 +65,16 @@ final class HonchoMemory: MemoryService {
       // Joined when the entry was written: an agent can't find messages from before it did.
       peers[agent] = WirePeer(observeMe: false, observeOthers: true, joinedAt: written)
     }
-    try await send(
-      "POST", ["sessions"], body: WireSession(id: session, peers: peers), to: connection.account)
+    do {
+      try await send(
+        "POST", ["sessions"], body: WireSession(id: session, peers: peers), to: connection.account)
+    } catch {
+      throw Self.failure(error, ifItWorked: .emptySession, ifNot: .nothing)
+    }
+    // Last look before the entry's text goes.
+    guard await allowed() else {
+      throw ShareFailure(reason: .keptFromAi, remains: .emptySession)
+    }
     let messages = entry.parts.map {
       WireMessage(content: $0, peerId: connection.person, createdAt: written)
     }
@@ -68,10 +82,21 @@ final class HonchoMemory: MemoryService {
       try await send(
         "POST", ["sessions", session, "messages"], body: WireMessages(messages: messages),
         to: connection.account)
-    } catch MemoryError.unreachable {
-      throw MemoryError.mayHaveArrived  // the reply was lost, perhaps not the entry
-    } catch MemoryError.rejected(let status) where status >= 500 {
-      throw MemoryError.mayHaveArrived
+    } catch {
+      throw Self.failure(error, ifItWorked: .perhapsTheEntry, ifNot: .emptySession)
+    }
+  }
+
+  /// A lost reply or a server's own fault doesn't say whether the request worked.
+  private static func failure(
+    _ error: Error, ifItWorked worked: ShareFailure.Remains, ifNot failed: ShareFailure.Remains
+  ) -> ShareFailure {
+    let reason = error as? MemoryError ?? .unexpectedReply
+    switch reason {
+    case .noReply, .unexpectedReply: return ShareFailure(reason: reason, remains: worked)
+    case .rejected(let status) where status >= 500:
+      return ShareFailure(reason: reason, remains: worked)
+    default: return ShareFailure(reason: reason, remains: failed)
     }
   }
 
@@ -120,13 +145,23 @@ final class HonchoMemory: MemoryService {
     let reply: (data: Data, response: URLResponse)
     do {
       reply = try await session.data(for: request)
-    } catch {
+    } catch let error as URLError where Self.neverSent.contains(error.code) {
       throw MemoryError.unreachable  // the system's error can quote the address; ours doesn't
+    } catch {
+      throw MemoryError.noReply
     }
     guard let http = reply.response as? HTTPURLResponse else { throw MemoryError.unexpectedReply }
     if let problem = Self.problem(status: http.statusCode) { throw problem }
     return reply.data
   }
+
+  /// Failures that come before anything is sent. Any other may have lost only the reply.
+  private static let neverSent: Set<URLError.Code> = [
+    .notConnectedToInternet, .dataNotAllowed, .internationalRoamingOff, .callIsActive,
+    .cannotFindHost, .dnsLookupFailed, .cannotConnectToHost, .secureConnectionFailed,
+    .serverCertificateUntrusted, .serverCertificateHasBadDate, .serverCertificateNotYetValid,
+    .serverCertificateHasUnknownRoot, .appTransportSecurityRequiresSecureConnection,
+  ]
 
   private static func isName(_ part: String) -> Bool {
     part.range(of: #"\A[A-Za-z0-9_-]+\z"#, options: .regularExpression) != nil

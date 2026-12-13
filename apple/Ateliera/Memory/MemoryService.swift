@@ -55,11 +55,21 @@ struct MemoryConnection: Codable, Equatable {
 protocol MemoryService {
   /// Every name in the workspace, so the person can pick rather than type.
   func names(in account: MemoryAccount) async throws -> [String]
-  /// Throws `mayHaveArrived` when it failed without saying whether the entry got there.
-  func share(_ entry: MemoryEntry, as session: String, with connection: MemoryConnection)
-    async throws
+  /// Asks `allowed` again right before the entry's text is sent, because reaching the memory
+  /// takes a while. Throws `ShareFailure`.
+  func share(
+    _ entry: MemoryEntry, as session: String, with connection: MemoryConnection,
+    ifStillAllowed allowed: @MainActor @Sendable () -> Bool
+  ) async throws
   /// Succeeds when the session is gone, including when it was already.
   func delete(_ session: String, from account: MemoryAccount) async throws
+}
+
+/// A share that didn't work, and what it may have left in the memory.
+struct ShareFailure: Error, Equatable {
+  enum Remains { case nothing, emptySession, perhapsTheEntry }
+  let reason: MemoryError
+  let remains: Remains
 }
 
 /// Why something didn't work, in words for the person. Never carries the key, the entry
@@ -69,15 +79,20 @@ enum MemoryError: Error, Equatable {
   case keyRefused
   case workspaceNotFound
   case unreachable
+  /// Sent, and nothing came back, so it may have worked.
+  case noReply
   case redirected
   case rejected(status: Int)
   case unexpectedReply
+  case tooManyNames
   case tooLong
   case keptFromAi
   case recordUnreadable
   case recordNotSaved
   case mayHaveArrived
+  case emptyCopyLeft
   case connectionNotSaved
+  case connectionNotRemoved
   case sharedElsewhere(address: String, workspace: String)
 
   var message: String {
@@ -91,13 +106,21 @@ enum MemoryError: Error, Equatable {
     case .unreachable:
       return String(
         localized: "Ateliera couldn't reach your memory. Check your connection and try again.")
+    case .noReply:
+      return String(
+        localized: "Your memory didn't answer. Check your connection and try again.")
     case .redirected:
       return String(
         localized: "That server sent Ateliera to another address, so nothing more was sent.")
     case .rejected(let status):
-      return String(localized: "Your memory didn't accept that (error \(status)).")
+      return String(
+        localized: "Your memory didn't accept that (error \(status)).",
+        comment: "The placeholder is the number of the error the server gave, like 422.")
     case .unexpectedReply:
       return String(localized: "That server didn't answer the way Honcho does.")
+    case .tooManyNames:
+      return String(
+        localized: "That workspace has too many names for Ateliera to list.")
     case .tooLong:
       return String(localized: "This entry is too long to share.")
     case .keptFromAi:
@@ -113,13 +136,23 @@ enum MemoryError: Error, Equatable {
       return String(
         localized:
           "Something went wrong on the way. The entry may have arrived, so it's listed as shared.")
+    case .emptyCopyLeft:
+      return String(
+        localized:
+          """
+          The entry wasn't sent, but an empty copy may be left in your memory, so it's listed \
+          as shared. Stop sharing it to remove that copy.
+          """)
     case .connectionNotSaved:
       return String(localized: "Ateliera couldn't save the connection on this device.")
+    case .connectionNotRemoved:
+      return String(
+        localized: "Ateliera couldn't remove the connection from this device. Try again.")
     case .sharedElsewhere(let address, let workspace):
       return String(
         localized:
-          "This was shared with \(workspace) on \(address). Connect to that workspace to remove it."
-      )
+          "This was shared with \(workspace) on \(address). Connect to that workspace to remove it.",
+        comment: "1: the name of the workspace it was shared with. 2: the address of its server.")
     }
   }
 }

@@ -1,9 +1,11 @@
 import Foundation
 
 // An invented memory for UI tests, chosen by ATELIERA_UITEST_MEMORY, so no test needs a
-// server, a key or the keychain. "connected" starts with it already connected.
+// server, a key or the keychain. "connected" starts with it already connected, and "slow"
+// takes a few seconds to list its names.
 final class FakeMemory: MemoryService, ConnectionVault {
   private var connection: MemoryConnection?
+  private var delay: Duration = .zero
 
   static func forUITests(
     _ environment: [String: String] = ProcessInfo.processInfo.environment
@@ -11,6 +13,7 @@ final class FakeMemory: MemoryService, ConnectionVault {
     guard environment["ATELIERA_UITEST"] == "1", let mode = environment["ATELIERA_UITEST_MEMORY"]
     else { return nil }
     let fake = FakeMemory()
+    if mode == "slow" { fake.delay = .seconds(8) }
     if mode == "connected",
       let account = MemoryAccount(
         server: "https://memory.example", workspace: "garden", key: "invented")
@@ -21,10 +24,14 @@ final class FakeMemory: MemoryService, ConnectionVault {
     return fake
   }
 
-  func names(in account: MemoryAccount) async throws -> [String] { ["Finch", "Robin", "Wren"] }
-  func share(_ entry: MemoryEntry, as session: String, with connection: MemoryConnection)
-    async throws
-  {}
+  func names(in account: MemoryAccount) async throws -> [String] {
+    try await Task.sleep(for: delay)
+    return ["Finch", "Robin", "Wren"]
+  }
+  func share(
+    _ entry: MemoryEntry, as session: String, with connection: MemoryConnection,
+    ifStillAllowed allowed: @MainActor @Sendable () -> Bool
+  ) async throws {}
   func delete(_ session: String, from account: MemoryAccount) async throws {}
 
   func read() throws -> MemoryConnection? { connection }

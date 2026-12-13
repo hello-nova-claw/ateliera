@@ -48,7 +48,7 @@ import Observation
   /// Forgets the key and the settings. What was already shared stays there, and stays on
   /// the record, so it can still be removed after connecting again.
   func disconnect() throws {
-    do { try vault.delete() } catch { throw MemoryError.connectionNotSaved }
+    do { try vault.delete() } catch { throw MemoryError.connectionNotRemoved }
     defaults.removeObject(forKey: Self.connectedKey)
     connection = nil
   }
@@ -80,35 +80,50 @@ import Observation
     guard let connection else { throw MemoryError.notConnected }
     // Checked again on what is saved, whatever the screen was showing: the note or its
     // room may have been closed since.
-    guard let saved = store.beginEdit(path: path),
-      AiAccessStore(store: store).config.mayRead(saved.note)
-    else { throw MemoryError.keptFromAi }
+    guard let saved = openNote(at: path) else { throw MemoryError.keptFromAi }
 
     loadRecord()
     guard shared != nil else { throw MemoryError.recordUnreadable }
-    while let old = current(saved.note.id) { try await stopSharing(old) }
+    while let old = current(saved.id) { try await stopSharing(old) }
 
     // On the record before it is sent, so nothing can be out there unlisted.
     let copy = SharedEntry(
-      noteId: saved.note.id, session: SharedEntry.newSession(),
+      noteId: saved.id, session: SharedEntry.newSession(),
       server: connection.account.server, workspace: connection.account.workspace,
       sharedAt: NoteFactory.utcTimestamp())
     try updateRecord { [copy] + $0 }
 
     do {
-      try await service.share(entry, as: copy.session, with: connection)
-    } catch {
-      let failure = error as? MemoryError
-      // Take back whatever got there. If that fails too, the entry stays on the record
-      // when it may have arrived, and comes off when it can't have.
-      do {
-        try await stopSharing(copy)
-      } catch {
-        if failure == .mayHaveArrived { throw MemoryError.mayHaveArrived }
-        try updateRecord { $0.filter { $0.session != copy.session } }
+      try await service.share(entry, as: copy.session, with: connection) {
+        self.openNote(at: path) != nil
       }
-      throw failure == .mayHaveArrived ? MemoryError.unreachable : error
+    } catch {
+      let failure =
+        error as? ShareFailure
+        ?? ShareFailure(reason: .unexpectedReply, remains: .perhapsTheEntry)
+      try await takeBack(copy, after: failure)
+      throw failure.reason
     }
+  }
+
+  /// Removes whatever a failed share left in the memory. If that fails too, the copy stays
+  /// on the record, so the person can still delete it later.
+  private func takeBack(_ copy: SharedEntry, after failure: ShareFailure) async throws {
+    if failure.remains == .nothing { return try forget(copy) }
+    do {
+      try await stopSharing(copy)
+    } catch {
+      throw failure.remains == .perhapsTheEntry
+        ? MemoryError.mayHaveArrived : MemoryError.emptyCopyLeft
+    }
+  }
+
+  /// The note as it is saved now, or nil if it is kept from AI or can't be read.
+  private func openNote(at path: String) -> StudioNote? {
+    guard let saved = store.beginEdit(path: path)?.note,
+      AiAccessStore(store: store).config.mayRead(saved)
+    else { return nil }
+    return saved
   }
 
   /// Deletes a shared copy from the memory, then from the record. If the memory doesn't

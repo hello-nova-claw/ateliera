@@ -88,6 +88,8 @@ private struct ConnectMemoryRows: View {
           .accessibilityIdentifier("memory-key")
       }
     }
+    // What comes back belongs to what was typed when it was asked for.
+    .disabled(working)
     Section {
       Text("Your key is kept in this device's keychain. It isn't in your journal or its backups.")
       Button(working ? "Looking…" : "Continue") { Task { await findNames() } }
@@ -230,7 +232,11 @@ private struct SharedEntryRows: View {
           Button("Stop sharing", role: .destructive) { Task { await stop(copy) } }
             .buttonStyle(.bordered).tint(theme.inkStrong)
             .disabled(working)
-            .accessibilityLabel("Stop sharing \(title(copy))")
+            .accessibilityLabel(
+              Text(
+                "Stop sharing \(title(copy))",
+                comment: "Spoken label of a button. The placeholder is the entry's title.")
+            )
             .accessibilityIdentifier("memory-stop-sharing")
           if !copy.isIn(memory.connection?.account) { forgetButton(copy) }
         }
@@ -246,7 +252,11 @@ private struct SharedEntryRows: View {
     Button("Remove from this list") { forgetting = copy }
       .buttonStyle(.bordered).tint(theme.inkStrong)
       .disabled(working)
-      .accessibilityLabel("Remove \(title(copy)) from this list")
+      .accessibilityLabel(
+        Text(
+          "Remove \(title(copy)) from this list",
+          comment: "Spoken label of a button. The placeholder is the entry's title.")
+      )
       .accessibilityIdentifier("memory-forget")
       .confirmationDialog(
         "Remove it from this list?",
@@ -264,7 +274,8 @@ private struct SharedEntryRows: View {
           """
           This doesn't delete the entry from \(copy.workspace) on \(copy.address). You won't be \
           able to delete it there from Ateliera afterwards.
-          """)
+          """,
+          comment: "1: the workspace the entry was shared with. 2: the address of its server.")
       }
   }
 
