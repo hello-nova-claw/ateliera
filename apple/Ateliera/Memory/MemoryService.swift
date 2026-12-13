@@ -89,6 +89,7 @@ enum MemoryError: Error, Equatable {
   case keptFromAi
   case entryMoved
   case stoppedElsewhere
+  case mayStillArrive
   case recordUnreadable
   case recordNotSaved
   case mayHaveArrived
@@ -135,6 +136,13 @@ enum MemoryError: Error, Equatable {
       return String(
         localized:
           "Sharing was stopped from somewhere else while this was being sent, so it isn't shared.")
+    case .mayStillArrive:
+      return String(
+        localized:
+          """
+          Ateliera deleted what was there, but this was only just shared, so more of it may still \
+          be arriving. Try again in a few minutes to be sure it's gone.
+          """)
     case .recordUnreadable:
       return String(
         localized:

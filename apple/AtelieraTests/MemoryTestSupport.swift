@@ -95,7 +95,7 @@ final class StubMemory: MemoryService {
   var calls = 0
   var shareFailure: ShareFailure?
   /// Runs where the real service has made the session but not yet sent the entry.
-  var beforeSending: @MainActor () -> Void = {}
+  var beforeSending: @MainActor () async -> Void = {}
   /// Runs where the entry has arrived and the app doesn't know yet.
   var afterSending: @MainActor () -> Void = {}
   var deleteError: MemoryError?

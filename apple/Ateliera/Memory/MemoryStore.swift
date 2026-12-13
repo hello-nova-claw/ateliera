@@ -12,6 +12,7 @@ import Observation
   @ObservationIgnored private let service: MemoryService
   @ObservationIgnored private let vault: ConnectionVault
   @ObservationIgnored private let defaults: UserDefaults
+  @ObservationIgnored private let now: () -> Date
   @ObservationIgnored private var revision: String?
 
   /// Says only that this install made a connection. The keychain outlives the app, so a
@@ -20,12 +21,13 @@ import Observation
 
   init(
     store: VaultStore, service: MemoryService, vault: ConnectionVault,
-    defaults: UserDefaults = .standard
+    defaults: UserDefaults = .standard, now: @escaping () -> Date = { AppClock.now() }
   ) {
     self.store = store
     self.service = service
     self.vault = vault
     self.defaults = defaults
+    self.now = now
     if defaults.bool(forKey: Self.connectedKey) {
       connection = try? vault.read()
     } else {
@@ -89,7 +91,7 @@ import Observation
     let copy = SharedEntry(
       noteId: note.id, session: SharedEntry.newSession(),
       server: connection.account.server, workspace: connection.account.workspace,
-      sharedAt: NoteFactory.utcTimestamp())
+      sharedAt: NoteFactory.utcTimestamp(now()))
     try updateRecord { [copy] + $0 }
 
     do {

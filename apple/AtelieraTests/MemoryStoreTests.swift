@@ -13,7 +13,9 @@ final class MemoryStoreTests: XCTestCase {
     let memory: MemoryStore
     let path: String
     let defaults: UserDefaults
+    let clock: Clock
   }
+  private final class Clock { var now = MemoryFixture.now }
 
   private func makeSetup(connected: Bool = true) throws -> Setup {
     let dir = FileManager.default.temporaryDirectory
@@ -32,11 +34,13 @@ final class MemoryStoreTests: XCTestCase {
     let path = try XCTUnwrap(store.notes.first?.id)
     let service = StubMemory()
     let vault = StubVault()
-    let memory = MemoryStore(store: store, service: service, vault: vault, defaults: defaults)
+    let clock = Clock()
+    let memory = MemoryStore(
+      store: store, service: service, vault: vault, defaults: defaults, now: { clock.now })
     if connected { try memory.connect(MemoryFixture.connection()) }
     return Setup(
       dir: dir, store: store, service: service, vault: vault, memory: memory, path: path,
-      defaults: defaults)
+      defaults: defaults, clock: clock)
   }
 
   private func note(_ setup: Setup) throws -> StudioNote {
@@ -189,6 +193,52 @@ final class MemoryStoreTests: XCTestCase {
       try await assertShareThrows(arrived ? .mayHaveArrived : .emptyCopyLeft, setup)
       XCTAssertEqual(setup.memory.shared?.count, 1)
     }
+  }
+
+  // The other device has the record before the copy is in the memory, and what it does to
+  // the record never reaches this one.
+  func testACopyStillArrivingStaysListedOnTheDeviceThatStopsIt() async throws {
+    let sender = try makeSetup()
+    let other = try makeSetup()
+    let memory = MemoryStore(
+      store: other.store, service: sender.service, vault: other.vault, defaults: other.defaults,
+      now: { sender.clock.now })
+    func stop(expecting expected: MemoryError?) async throws {
+      let copy = try XCTUnwrap(memory.shared?.first)
+      do {
+        try await memory.stopSharing(copy)
+        XCTAssertNil(expected)
+      } catch {
+        XCTAssertEqual(error as? MemoryError, expected)
+      }
+    }
+    sender.service.beforeSending = {
+      let synced = sender.store.readRawFile(path: ShareRecord.path)?.text ?? ""
+      XCTAssertNotNil(
+        other.store.writeRawFile(
+          path: ShareRecord.path, text: synced, expectedHash: nil, createNew: true))
+      memory.loadRecord()
+      do { try await stop(expecting: .mayStillArrive) } catch { XCTFail("\(error)") }
+    }
+    try await share(sender)
+    XCTAssertEqual(sender.service.copies.count, 1)
+    XCTAssertEqual(memory.shared?.count, 1, "Still listed, so it can be deleted")
+
+    sender.clock.now += 4 * 60
+    try await stop(expecting: .mayStillArrive)
+    sender.clock.now += 60
+    try await stop(expecting: nil)
+    XCTAssertTrue(sender.service.copies.isEmpty)
+    XCTAssertEqual(memory.shared, [])
+  }
+
+  // Another device trusts that nothing arrives this late.
+  func testAnEntryIsNotSentLongAfterItWasListed() async throws {
+    let setup = try makeSetup()
+    setup.service.beforeSending = { setup.clock.now += 3 * 60 }
+    try await assertShareThrows(.noReply, setup)
+    XCTAssertTrue(setup.service.copies.isEmpty)
+    XCTAssertEqual(setup.memory.shared, [])
   }
 
   func testAnUnreadableRecordStopsSharingAndIsLeftAlone() async throws {
@@ -377,7 +427,7 @@ final class MemoryStoreTests: XCTestCase {
     let errors: [MemoryError] = [
       .keyRefused, .unreachable, .redirected, .rejected(status: 500), .connectionNotSaved,
       .connectionNotRemoved, .noReply, .tooManyNames, .emptyCopyLeft, .entryMoved,
-      .stoppedElsewhere,
+      .stoppedElsewhere, .mayStillArrive,
     ]
     for error in errors {
       XCTAssertFalse(error.message.contains(MemoryFixture.key))
