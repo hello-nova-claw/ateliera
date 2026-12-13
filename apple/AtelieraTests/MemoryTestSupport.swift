@@ -10,7 +10,7 @@ final class StubServer: URLProtocol {
     var status = 200
     var body = "{}"
     var redirect: String?
-    var fails = false
+    var failure: URLError.Code?
   }
   struct Seen {
     let method: String
@@ -40,8 +40,8 @@ final class StubServer: URLProtocol {
         method: request.httpMethod ?? "", url: url, headers: request.allHTTPHeaderFields ?? [:],
         body: request.httpBody ?? Self.read(request.httpBodyStream)))
     let reply = Self.replies.isEmpty ? Reply(status: 500) : Self.replies.removeFirst()
-    if reply.fails {
-      client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost))
+    if let failure = reply.failure {
+      client?.urlProtocol(self, didFailWithError: URLError(failure))
       return
     }
     let headers = reply.redirect.map { ["Location": $0] } ?? [:]
@@ -93,15 +93,22 @@ final class StubVault: ConnectionVault {
 final class StubMemory: MemoryService {
   var copies: [String: MemoryEntry] = [:]
   var calls = 0
-  var shareError: MemoryError?
+  var shareFailure: ShareFailure?
+  /// Runs where the real service has made the session but not yet sent the entry.
+  var beforeSending: @MainActor () -> Void = {}
   var deleteError: MemoryError?
 
   func names(in account: MemoryAccount) async throws -> [String] { [] }
-  func share(_ entry: MemoryEntry, as session: String, with connection: MemoryConnection)
-    async throws
-  {
+  func share(
+    _ entry: MemoryEntry, as session: String, with connection: MemoryConnection,
+    ifStillAllowed allowed: @MainActor @Sendable () -> Bool
+  ) async throws {
     calls += 1
-    if let shareError { throw shareError }
+    await beforeSending()
+    guard await allowed() else {
+      throw ShareFailure(reason: .keptFromAi, remains: .emptySession)
+    }
+    if let shareFailure { throw shareFailure }
     copies[session] = entry
   }
   func delete(_ session: String, from account: MemoryAccount) async throws {
@@ -113,6 +120,8 @@ final class StubMemory: MemoryService {
 
 enum MemoryFixture {
   static let key = "invented-key-123"
+  /// Later than every invented note, whatever this machine's clock says.
+  static let now = Date(timeIntervalSince1970: 1_800_000_000)
 
   static func account(
     server: String = "https://memory.example", workspace: String = "garden"
@@ -131,5 +140,9 @@ enum MemoryFixture {
   static func note(_ body: String = "An invented line.") -> StudioNote {
     StudioNote.capture(
       title: nil, body: body, id: "note-1", created: "2026-01-10T08:00:00.000+11:00")
+  }
+
+  static func entry(_ note: StudioNote = note(), access: AiAccessConfig = .open) -> MemoryEntry? {
+    MemoryEntry(note: note, access: access, now: now)
   }
 }

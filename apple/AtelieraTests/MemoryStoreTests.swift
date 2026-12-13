@@ -20,7 +20,7 @@ final class MemoryStoreTests: XCTestCase {
       .appendingPathComponent("memory-\(UUID().uuidString)", isDirectory: true)
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     addTeardownBlock { try? FileManager.default.removeItem(at: dir) }
-    let store = VaultStore()
+    let store = VaultStore(discovering: false)
     try store.openForTesting(at: dir)
     XCTAssertTrue(
       store.capture(
@@ -41,7 +41,7 @@ final class MemoryStoreTests: XCTestCase {
 
   private func entry(_ setup: Setup) throws -> MemoryEntry {
     let note = try XCTUnwrap(setup.store.beginEdit(path: setup.path)).note
-    return try XCTUnwrap(MemoryEntry(note: note, access: .open))
+    return try XCTUnwrap(MemoryFixture.entry(note))
   }
 
   private func assertShareThrows(
@@ -111,6 +111,17 @@ final class MemoryStoreTests: XCTestCase {
     XCTAssertEqual(setup.service.calls, 0)
   }
 
+  // Closed while the service was still making the session, after the first check had passed.
+  func testARoomClosedWhileSharingIsNotSent() async throws {
+    let setup = try makeSetup()
+    setup.service.beforeSending = {
+      XCTAssertTrue(AiAccessStore(store: setup.store).setRoom("uncharted", keptFromAi: true))
+    }
+    try await assertShareThrows(.keptFromAi, setup)
+    XCTAssertTrue(setup.service.copies.isEmpty)
+    XCTAssertEqual(setup.memory.shared, [])
+  }
+
   func testAnUnreadableRecordStopsSharingAndIsLeftAlone() async throws {
     let setup = try makeSetup()
     XCTAssertNotNil(
@@ -155,21 +166,31 @@ final class MemoryStoreTests: XCTestCase {
     XCTAssertEqual(setup.memory.shared, [copy])
   }
 
-  func testAFailedShareStaysOnTheRecordOnlyIfItMayHaveArrived() async throws {
+  func testAFailedShareStaysOnTheRecordUnlessNothingIsThere() async throws {
     struct Case {
-      let share: MemoryError
+      let reason: MemoryError
+      let remains: ShareFailure.Remains
       let delete: MemoryError?
       let thrown: MemoryError
       let listed: Int
     }
     for test in [
-      Case(share: .unreachable, delete: .unreachable, thrown: .unreachable, listed: 0),
-      Case(share: .keyRefused, delete: .keyRefused, thrown: .keyRefused, listed: 0),
-      Case(share: .mayHaveArrived, delete: nil, thrown: .unreachable, listed: 0),
-      Case(share: .mayHaveArrived, delete: .unreachable, thrown: .mayHaveArrived, listed: 1),
+      Case(
+        reason: .unreachable, remains: .nothing, delete: .unreachable, thrown: .unreachable,
+        listed: 0),
+      Case(
+        reason: .keyRefused, remains: .emptySession, delete: nil, thrown: .keyRefused, listed: 0),
+      Case(
+        reason: .keyRefused, remains: .emptySession, delete: .keyRefused, thrown: .emptyCopyLeft,
+        listed: 1),
+      Case(
+        reason: .noReply, remains: .perhapsTheEntry, delete: nil, thrown: .noReply, listed: 0),
+      Case(
+        reason: .noReply, remains: .perhapsTheEntry, delete: .unreachable, thrown: .mayHaveArrived,
+        listed: 1),
     ] {
       let setup = try makeSetup()
-      setup.service.shareError = test.share
+      setup.service.shareFailure = ShareFailure(reason: test.reason, remains: test.remains)
       setup.service.deleteError = test.delete
       try await assertShareThrows(test.thrown, setup)
       XCTAssertEqual(setup.memory.shared?.count, test.listed, "\(test)")
@@ -242,6 +263,16 @@ final class MemoryStoreTests: XCTestCase {
     XCTAssertEqual(setup.memory.shared?.count, 1)
   }
 
+  func testAFailedDisconnectSaysSoAndStaysConnected() throws {
+    let setup = try makeSetup()
+    setup.vault.fails = true
+    XCTAssertThrowsError(try setup.memory.disconnect()) {
+      XCTAssertEqual($0 as? MemoryError, .connectionNotRemoved)
+    }
+    XCTAssertEqual(setup.memory.connection, try MemoryFixture.connection())
+    XCTAssertTrue(setup.defaults.bool(forKey: MemoryStore.connectedKey))
+  }
+
   func testTheKeyIsNeverInUserDefaultsOrTheVault() async throws {
     let setup = try makeSetup()
     try await setup.memory.share(entry(setup), from: setup.path)
@@ -276,6 +307,7 @@ final class MemoryStoreTests: XCTestCase {
   func testNoMessageCarriesTheKey() {
     let errors: [MemoryError] = [
       .keyRefused, .unreachable, .redirected, .rejected(status: 500), .connectionNotSaved,
+      .connectionNotRemoved, .noReply, .tooManyNames, .emptyCopyLeft,
     ]
     for error in errors {
       XCTAssertFalse(error.message.contains(MemoryFixture.key))

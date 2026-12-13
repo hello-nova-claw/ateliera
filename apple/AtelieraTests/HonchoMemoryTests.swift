@@ -5,22 +5,22 @@ import XCTest
 // The requests Ateliera sends to Honcho (#279), checked against a stub.
 final class HonchoMemoryTests: XCTestCase {
   private func entry(_ note: StudioNote = MemoryFixture.note()) throws -> MemoryEntry {
-    try XCTUnwrap(MemoryEntry(note: note, access: .open))
+    try XCTUnwrap(MemoryFixture.entry(note))
   }
 
   private func json(_ seen: StubServer.Seen) throws -> [String: Any] {
     try XCTUnwrap(JSONSerialization.jsonObject(with: seen.body) as? [String: Any])
   }
 
-  private func assertThrows(
-    _ expected: MemoryError, _ replies: [StubServer.Reply],
+  private func assertThrows<Failure: Error & Equatable>(
+    _ expected: Failure, _ replies: [StubServer.Reply],
     _ work: (HonchoMemory) async throws -> Void, line: UInt = #line
   ) async {
     do {
       try await work(HonchoMemory(configuration: StubServer.start(replies)))
       XCTFail("Expected \(expected)", line: line)
     } catch {
-      XCTAssertEqual(error as? MemoryError, expected, line: line)
+      XCTAssertEqual(error as? Failure, expected, line: line)
     }
   }
 
@@ -28,7 +28,8 @@ final class HonchoMemoryTests: XCTestCase {
     let memory = HonchoMemory(
       configuration: StubServer.start([.init(), .init(status: 201, body: "[]")]))
     let entry = try entry()
-    try await memory.share(entry, as: "ateliera-x", with: MemoryFixture.connection())
+    try await memory.share(
+      entry, as: "ateliera-x", with: MemoryFixture.connection(), ifStillAllowed: { true })
 
     XCTAssertEqual(StubServer.seen.map(\.method), ["POST", "POST"])
     XCTAssertEqual(
@@ -73,7 +74,8 @@ final class HonchoMemoryTests: XCTestCase {
     note.source = NoteSource(title: "CANARY-source", creator: nil, url: nil)
     note.extraFrontmatter = [("birth", .scalar("CANARY-birth")), ("home", .scalar("CANARY-home"))]
     let memory = HonchoMemory(configuration: StubServer.start([.init(), .init()]))
-    try await memory.share(entry(note), as: "ateliera-x", with: MemoryFixture.connection())
+    try await memory.share(
+      entry(note), as: "ateliera-x", with: MemoryFixture.connection(), ifStillAllowed: { true })
     XCTAssertEqual(StubServer.seen.count, 2)
     for seen in StubServer.seen {
       let sent = "\(seen.url) \(seen.headers) \(String(bytes: seen.body, encoding: .utf8) ?? "")"
@@ -97,6 +99,28 @@ final class HonchoMemoryTests: XCTestCase {
       })
   }
 
+  private func fullPage(_ page: Int) -> StubServer.Reply {
+    let items = (0..<100).map { "{\"id\":\"agent\(page)-\($0)\"}" }.joined(separator: ",")
+    return .init(body: "{\"items\":[\(items)]}")
+  }
+
+  func testAWorkspaceWithOverAThousandNamesListsThemAll() async throws {
+    let replies = (1...10).map(fullPage) + [.init(body: "{\"items\":[{\"id\":\"Robin\"}]}")]
+    let memory = HonchoMemory(configuration: StubServer.start(replies))
+    let names = try await memory.names(in: MemoryFixture.account())
+    XCTAssertEqual(names.count, 1_001)
+    XCTAssertTrue(names.contains("Robin"))
+  }
+
+  // A server that never runs out of pages must not keep the app asking for ever.
+  func testAListThatNeverEndsIsAFailureNotAShortList() async throws {
+    let account = try MemoryFixture.account()
+    await assertThrows(MemoryError.tooManyNames, (1...60).map(fullPage)) {
+      _ = try await $0.names(in: account)
+    }
+    XCTAssertEqual(StubServer.seen.count, 50)
+  }
+
   func testDeletingRemovesTheSessionAndAcceptsOneAlreadyGone() async throws {
     let memory = HonchoMemory(
       configuration: StubServer.start([.init(status: 202), .init(status: 404)]))
@@ -111,7 +135,7 @@ final class HonchoMemoryTests: XCTestCase {
   func testANameThatCouldChangeTheAddressIsNeverSent() async throws {
     let account = try MemoryFixture.account()
     for name in ["..", ".", "", "a/b", "a%2Fb", "a?b", "a\n"] {
-      await assertThrows(.unreachable, [.init(status: 202)]) {
+      await assertThrows(MemoryError.unreachable, [.init(status: 202)]) {
         try await $0.delete(name, from: account)
       }
       XCTAssertTrue(StubServer.seen.isEmpty, name)
@@ -131,7 +155,7 @@ final class HonchoMemoryTests: XCTestCase {
   func testARedirectIsRefusedAndNeverFollowed() async throws {
     let account = try MemoryFixture.account()
     await assertThrows(
-      .redirected, [.init(status: 307, redirect: "https://elsewhere.example/"), .init()]
+      MemoryError.redirected, [.init(status: 307, redirect: "https://elsewhere.example/"), .init()]
     ) { _ = try await $0.names(in: account) }
     XCTAssertEqual(StubServer.seen.map(\.url.host), ["memory.example"])
   }
@@ -141,27 +165,54 @@ final class HonchoMemoryTests: XCTestCase {
     let cases: [(StubServer.Reply, MemoryError)] = [
       (.init(status: 401), .keyRefused), (.init(status: 403), .keyRefused),
       (.init(status: 404), .workspaceNotFound), (.init(status: 422), .rejected(status: 422)),
-      (.init(body: "<html>"), .unexpectedReply), (.init(fails: true), .unreachable),
+      (.init(body: "<html>"), .unexpectedReply), (.init(failure: .networkConnectionLost), .noReply),
+      (.init(failure: .notConnectedToInternet), .unreachable),
     ]
     for (reply, expected) in cases {
       await assertThrows(expected, [reply]) { _ = try await $0.names(in: account) }
     }
   }
 
-  func testAFailureOnlyMayHaveArrivedOnceTheEntryWasSent() async throws {
+  func testAFailureSaysWhatItMayHaveLeftBehind() async throws {
     let entry = try entry()
     let connection = try MemoryFixture.connection()
-    let cases: [([StubServer.Reply], MemoryError)] = [
-      ([.init(fails: true)], .unreachable),
-      ([.init(), .init(fails: true)], .mayHaveArrived),
-      ([.init(), .init(status: 502)], .mayHaveArrived),
-      ([.init(), .init(status: 422)], .rejected(status: 422)),
+    let lost = StubServer.Reply(failure: .networkConnectionLost)
+    let cases: [([StubServer.Reply], ShareFailure)] = [
+      ([.init(failure: .notConnectedToInternet)], .init(reason: .unreachable, remains: .nothing)),
+      ([.init(status: 401)], .init(reason: .keyRefused, remains: .nothing)),
+      ([lost], .init(reason: .noReply, remains: .emptySession)),
+      ([.init(status: 503)], .init(reason: .rejected(status: 503), remains: .emptySession)),
+      (
+        [.init(), .init(failure: .notConnectedToInternet)],
+        .init(reason: .unreachable, remains: .emptySession)
+      ),
+      ([.init(), .init(status: 401)], .init(reason: .keyRefused, remains: .emptySession)),
+      (
+        [.init(), .init(status: 422)], .init(reason: .rejected(status: 422), remains: .emptySession)
+      ),
+      ([.init(), lost], .init(reason: .noReply, remains: .perhapsTheEntry)),
+      (
+        [.init(), .init(status: 502)],
+        .init(reason: .rejected(status: 502), remains: .perhapsTheEntry)
+      ),
     ]
     for (replies, expected) in cases {
       await assertThrows(expected, replies) {
-        try await $0.share(entry, as: "ateliera-x", with: connection)
+        try await $0.share(
+          entry, as: "ateliera-x", with: connection, ifStillAllowed: { true })
       }
     }
+  }
+
+  func testTheEntryIsNotSentOnceItIsNoLongerAllowed() async throws {
+    let entry = try entry()
+    let connection = try MemoryFixture.connection()
+    await assertThrows(
+      ShareFailure(reason: .keptFromAi, remains: .emptySession), [.init(), .init()]
+    ) {
+      try await $0.share(entry, as: "ateliera-x", with: connection, ifStillAllowed: { false })
+    }
+    XCTAssertEqual(StubServer.seen.map(\.url.lastPathComponent), ["sessions"])
   }
 
   func testOnlyAPlainHttpsAddressIsAccepted() {

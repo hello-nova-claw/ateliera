@@ -35,6 +35,18 @@ final class ShareWithMemoryUITests: XCTestCase {
     XCTAssertTrue(app.staticTexts["share-done"].waitForExistence(timeout: 5))
   }
 
+  // The names that come back belong to what was typed when they were asked for.
+  func testTheAccountCannotChangeWhileItsNamesAreLookedUp() {
+    let app = launch(memory: "slow")
+    openMemorySettings(in: app)
+    enterAccount(in: app)
+    let workspace = app.textFields["memory-workspace"]
+    XCTAssertFalse(app.buttons["memory-continue"].isEnabled, "Still looking")
+    XCTAssertFalse(workspace.isEnabled)
+    XCTAssertFalse(app.secureTextFields["memory-key"].isEnabled)
+    XCTAssertTrue(app.buttons["memory-person"].waitForExistence(timeout: 30))
+  }
+
   func testAnEntryKeptFromAiHasNoShareButton() {
     let app = launch(memory: "connected")
     capture(entry, in: app)
@@ -49,19 +61,26 @@ final class ShareWithMemoryUITests: XCTestCase {
     XCTAssertFalse(app.buttons["note-share-button"].exists)
   }
 
-  private func connect(in app: XCUIApplication) {
+  private func openMemorySettings(in app: XCUIApplication) {
     AppScreens.tab(app, .today)
     AppScreens.tap(app.buttons["settings-button"])
     let link = app.buttons["your-memory-button"]
     AppScreens.scrollTo(link, in: app)
     AppScreens.tap(link)
-    attachScreenshot("memory-connect")
+  }
+
+  private func enterAccount(in app: XCUIApplication) {
     type("garden\n", into: app.textFields["memory-workspace"], in: app)
     type("invented\n", into: app.secureTextFields["memory-key"], in: app)
     let next = app.buttons["memory-continue"]
     AppScreens.scrollTo(next, in: app)
     next.tap()
+  }
 
+  private func connect(in app: XCUIApplication) {
+    openMemorySettings(in: app)
+    attachScreenshot("memory-connect")
+    enterAccount(in: app)
     AppScreens.tap(app.buttons["memory-person"])
     AppScreens.tap(app.buttons["Robin"])
     let agent = app.switches["memory-agent-Wren"]
