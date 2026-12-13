@@ -159,7 +159,8 @@ jobs:
     if: needs.changes.outputs.ui == 'true' && github.event_name != 'schedule'
     runs-on: macos-26
     # One simulator running all three variants for an hour timed out, so each gets its own job.
-    timeout-minutes: 60
+    # A pass over every screen takes about 50 minutes on a hosted runner.
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:

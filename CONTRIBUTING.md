@@ -6,12 +6,12 @@ These rules apply to everyone, human or agent. The reviewer enforces them. CI en
 
 Ateliera holds some of the most private things a person writes. Before you build anything, check it against the design principles in [docs/design.md](docs/design.md#2-design-principles-not-negotiable). A pull request that breaks one is closed, however good the code is. In short:
 
-1. The data stays with the user. Nothing leaves the device except to Apple services the user turned on, each named in [docs/privacy.md](docs/privacy.md).
+1. The data stays with the user. Nothing leaves the device except to Apple services the user turned on, or to somewhere the user sends it, including an AI or memory service they connected. [docs/privacy.md](docs/privacy.md) names each one.
 2. No accounts, analytics, ads, tracking or SDKs that collect anything.
 3. No medical or contraceptive claims. Cycle days and phases are estimates, and the app says so.
 4. The user can export everything and delete everything, in two taps each.
 5. No streaks, guilt or dark patterns.
-6. AI runs on the device only. It speaks to the user and never writes the journal for them.
+6. The app includes no AI, and none runs until the user connects one. It speaks to the user and never writes the journal for them.
 
 ## How work flows
 
@@ -72,7 +72,7 @@ Use what Apple already has. Before you write anything custom, use the system equ
 - **Colour.** Colours come from the theme tokens in `apple/Ateliera/Theme/` or from colour sets in the asset catalogue. Don't add hard-coded colours anywhere else.
 - **Type.** Use Dynamic Type text styles. Custom fonts scale with `relativeTo:`. No `.font(.system(size:))` for text.
 - **Logging.** `os.Logger` only, with `privacy: .private` on anything personal. No `print`.
-- **Platform services.** LocalAuthentication for the lock, UserNotifications, WidgetKit, App Intents, HealthKit (read only), CoreLocation and Foundation Models, each behind a protocol so tests can replace it.
+- **Platform services.** LocalAuthentication for the lock, UserNotifications, WidgetKit, App Intents, HealthKit (read only), CoreLocation, Foundation Models and any service the user connects, each behind a protocol so tests can replace it.
 - **Vault writes.** Go through the Rust vault core. Never write vault files directly from Swift.
 - **Safety.** No force unwraps, `try!` or `fatalError` outside tests. UI state is `@MainActor`.
 - **Dependencies.** Any third-party dependency needs an MIT-compatible licence, a reason in the pull request, and confirmation that it collects nothing. Swift packages also need an entry on the allowlist in `bin/check-privacy.mjs`. The check rejects known analytics, crash-reporting, advertising, attribution and HTTP-client packages in every manifest.

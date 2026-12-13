@@ -70,6 +70,20 @@ enum AppScreens {
           },
           close: dismissSheet),
         AppScreen(
+          name: "keep-from-ai",
+          open: { app in
+            tab(app, .today)
+            tap(app.buttons["settings-button"])
+            let link = app.buttons["keep-from-ai-button"]
+            scrollTo(link, in: app)
+            tap(link)
+          },
+          close: { app in
+            back(app)
+            dismissSheet(app)
+          }),
+        AppScreen(name: "your-memory", open: openMemory, close: closeMemory),
+        AppScreen(
           name: "profile",
           open: { app in
             tab(app, .today)
@@ -97,6 +111,67 @@ enum AppScreens {
           },
           close: dismissSheet),
       ]
+      // Last, because they add an entry and then disconnect. They need a launch with
+      // ATELIERA_UITEST_MEMORY set to "connected", as the audit does.
+      + [
+        AppScreen(name: "share-entry", open: openShare, close: closeShare),
+        AppScreen(
+          name: "your-memory-connect",
+          open: { app in
+            openMemory(app)
+            let disconnect = app.buttons["memory-disconnect"]
+            scrollTo(disconnect, in: app)
+            tap(disconnect)
+            tap(app.buttons["memory-disconnect-confirm"].firstMatch)
+            // The form's own fields may be below the screen at the largest text size.
+            XCTAssertTrue(disconnect.waitForNonExistence(timeout: 10))
+          },
+          close: closeMemory),
+      ]
+  }
+
+  private static func openMemory(_ app: XCUIApplication) {
+    tab(app, .today)
+    tap(app.buttons["settings-button"])
+    let link = app.buttons["your-memory-button"]
+    scrollTo(link, in: app)
+    tap(link)
+  }
+
+  private static func closeMemory(_ app: XCUIApplication) {
+    back(app)
+    dismissSheet(app)
+  }
+
+  private static func openShare(_ app: XCUIApplication) {
+    tab(app, .browse)
+    let inbox = app.buttons["room-inbox"]
+    scrollTo(inbox, in: app)
+    tap(inbox)
+    tap(app.buttons["room-capture-button"])
+    let body = app.textViews["note-body-editor"]
+    tap(body)
+    _ = app.keyboards.firstMatch.waitForExistence(timeout: 5)
+    body.typeText("An invented afternoon.")
+    tap(app.buttons["note-save-button"])
+    let dismiss = app.buttons["develop-offer-dismiss"]
+    if dismiss.waitForExistence(timeout: 2) { dismiss.tap() }
+    let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "note-row-"))
+      .firstMatch
+    scrollTo(row, in: app)
+    tap(row)
+    let share = app.buttons["note-share-button"]
+    scrollTo(share, in: app)
+    tap(share)
+    XCTAssertTrue(app.staticTexts["share-preview"].waitForExistence(timeout: 10))
+  }
+
+  private static func closeShare(_ app: XCUIApplication) {
+    // Scrolling back to the top can pull the sheet down and close it.
+    let close = app.buttons["share-close"]
+    if close.exists { close.tap() }
+    dismissSheet(app)
+    back(app)
   }
 
   /// The tabs, by position: their labels change with the language and with doubled strings.

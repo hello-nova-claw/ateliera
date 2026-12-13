@@ -34,7 +34,8 @@ Ateliera is a private journal for designing a life from the inside out. It ships
   - **Desktop:** the vault is a folder on disk, written by the Rust host.
 - **Sync.** None of the app's own. If the user puts the vault in iCloud Drive, Apple syncs it.
 - **Rhythm.** Seasons, moon and natal chart are computed on the device (Meeus). The cycle comes from HealthKit (menstrual flow, read only) and stays in memory.
-- **AI.** Foundation Models on the device words the micro-season. Its input is never journal, cycle or birth data, and its output is never written into a note.
+- **AI.** Foundation Models on the device words the micro-season. Its input is never journal, cycle or birth data, and its output is never written into a note. It is on by default until #280, which lets people connect their own model. The rules are in section 5 of `docs/design.md`.
+- **Memory.** A person can connect their own Honcho workspace (`Ateliera/Memory/`) and share one entry at a time, after a preview. `HonchoMemory.swift` is the only Apple file allowed to use the network. Notes kept from AI (`Ateliera/AI/`) are never sent.
 - **Lock.** None yet (#133).
 - **Notifications.** None.
 - **Widgets.** Season and moon only. The App Intent says the same.
@@ -46,7 +47,7 @@ Ateliera is a private journal for designing a life from the inside out. It ships
 - Unknown YAML keys survive in order.
 - A note is one piece of text. With no `title`, its first non-empty line is the title.
 - Core behaviour works offline and without AI.
-- Nothing leaves the device except to Apple services the user turned on, as listed in `docs/privacy.md`.
+- Nothing leaves the device except to Apple services the user turned on, or to somewhere the user sends it, including an AI or memory service they connected. `docs/privacy.md` lists each one.
 - Personal data uses `.complete` file protection, or `docs/privacy.md` says why not.
 - Entry text, cycle and birth data stay out of logs, notifications, widgets, Spotlight and Siri.
 - Export and delete cover every kind of data, with a test.
@@ -109,7 +110,7 @@ Run date-sensitive tests under other zones too: prefix with `TZ=Pacific/Auckland
 - **`build.sh` fails in a worktree since uniffi 0.32** (#266). Reached through the `.toolchains` symlink, `uniffi_bindgen`'s templates can't be read. Until #266 lands, copy `apple/AtelieraVaultCore/VaultCore.xcframework` and `apple/Ateliera/Generated/` from a checkout where the build worked, or run a local copy of `build.sh` that sets `CARGO_HOME` from `$(cd "$root/.toolchains" && pwd -P)`.
 - **Lint from the main checkout used to read every worktree.** ESLint and Stylelint lint dot-folders, so `pnpm lint` in the main checkout also linted `.claude/worktrees/*`, with other branches' errors. Both configs now ignore `.claude/**`. That pattern is relative to the directory the tool runs from, so inside a worktree its own files are still checked. Never make it an absolute path. A worktree's own path contains `.claude/worktrees/`, and a pattern matched against absolute paths would make lint inside a worktree check nothing. That happened with PHPCS on Undergrowth.
 - **The macOS app target doesn't build on `main`** (#126). Use an iOS simulator destination.
-- **The accessibility audit sometimes hangs on GitHub's macOS runners** (#232). The job fails with `<screen>: the accessibility audit timed out three times, so this position went unaudited` and `Failed to get system application: Timed out`, or is cancelled at 60 minutes. That isn't a finding. Rerun the failed jobs (`gh run rerun <run-id> --failed`), up to twice, rather than pushing.
+- **The accessibility audit sometimes hangs on GitHub's macOS runners** (#232). The job fails with `<screen>: the accessibility audit timed out three times, so this position went unaudited` and `Failed to get system application: Timed out`, or is cancelled at 90 minutes. That isn't a finding. Rerun the failed jobs (`gh run rerun <run-id> --failed`), up to twice, rather than pushing.
 - **Audit findings can depend on the date.** The micro-season name and the invitations change with the day, so a finding can appear on one run and not the next (#254).
 - **The simulator seeds a demo vault**; a device opens the folder picker (`VaultStore.swift`, `#if targetEnvironment(simulator)`).
 - **Another session may share the main checkout.** Do branch work in a worktree under `.claude/worktrees/`, and never reset or switch the main checkout's branch.

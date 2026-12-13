@@ -29,6 +29,7 @@ custom_rules:
   network_api:
     name: Network API
     regex: '\b(URLSession|WKWebView|NWConnection|SFSafariViewController)\b'
+    excluded: 'Ateliera/Memory/HonchoMemory\.swift$'  # on the allowlist, with its reason
     excluded_match_kinds: [comment, doccomment, string]
     message: Network access must be on the bin/check-privacy allowlist (CONTRIBUTING.md, Privacy).
     severity: error

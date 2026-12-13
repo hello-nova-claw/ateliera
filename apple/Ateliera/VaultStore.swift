@@ -73,9 +73,10 @@ final class VaultStore {
   var skyLayers: SkyLayers = .defaults
   // A stable identifier for the open vault, used to scope per-note draft recovery.
   @ObservationIgnored private(set) var studioId: String = ""
-  @ObservationIgnored private let preferencesStore = PreferencesStore()
-  @ObservationIgnored private let invitationDismissals = InvitationDismissalStore()
-  @ObservationIgnored private let skyLayerStore = SkyLayerStore()
+  @ObservationIgnored private let defaults: UserDefaults
+  @ObservationIgnored private let preferencesStore: PreferencesStore
+  @ObservationIgnored private let invitationDismissals: InvitationDismissalStore
+  @ObservationIgnored private let skyLayerStore: SkyLayerStore
   // True on the open that first seeded a brand-new Studio — the cue to offer the tour.
   @ObservationIgnored private(set) var seededNewStudio = false
 
@@ -176,8 +177,13 @@ final class VaultStore {
   convenience init() { self.init(discovering: true) }
 
   /// `discovering: false` opens nothing: a unit test then opens its own temporary vault
-  /// with `openForTesting(at:)` instead of touching a bookmark or the simulator's demo.
-  init(discovering: Bool) {
+  /// with `openForTesting(at:)` instead of touching a bookmark or the simulator's demo, and
+  /// passes its own `defaults` to leave the app's alone.
+  init(discovering: Bool, defaults: UserDefaults = .standard) {
+    self.defaults = defaults
+    preferencesStore = PreferencesStore(defaults: defaults)
+    invitationDismissals = InvitationDismissalStore(defaults: defaults)
+    skyLayerStore = SkyLayerStore(defaults: defaults)
     guard discovering else { return }
     // UI tests drive the real capture/edit flow against a fresh, empty vault in
     // the app's own sandbox, so the room starts known-empty and deterministic.
@@ -331,7 +337,7 @@ final class VaultStore {
     do {
       let data = try url.bookmarkData(
         options: Self.bookmarkCreateOptions, includingResourceValuesForKeys: nil, relativeTo: nil)
-      UserDefaults.standard.set(data, forKey: bookmarkKey)
+      defaults.set(data, forKey: bookmarkKey)
       try openVault(at: url)
     } catch {
       if accessing { url.stopAccessingSecurityScopedResource() }
@@ -340,7 +346,7 @@ final class VaultStore {
   }
 
   private func openFromPersistedBookmark() -> Bool {
-    guard let data = UserDefaults.standard.data(forKey: bookmarkKey) else { return false }
+    guard let data = defaults.data(forKey: bookmarkKey) else { return false }
     var stale = false
     guard
       let url = try? URL(
@@ -375,7 +381,6 @@ final class VaultStore {
   private func migrateInboxDraftsToJournalIfNeeded() {
     let encoded = studioId.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? studioId
     let key = "ateliera.inbox-journal-migrated:\(encoded)"
-    let defaults = UserDefaults.standard
     guard !defaults.bool(forKey: key) else { return }
     let draftPaths =
       parsedNotesByPath
@@ -1121,6 +1126,23 @@ final class VaultStore {
     } catch {
       self.error = "\(error)"
       return nil
+    }
+  }
+
+  /// Writes bytes to a vault path that must not exist yet. False on failure (with `error`
+  /// set). Like `writeRawFile`, does NOT reload the note list.
+  @MainActor func createRawFile(path: String, bytes: Data) -> Bool {
+    guard let vault else {
+      error = "Choose a Studio folder first."
+      return false
+    }
+    do {
+      _ = try vault.writeBinary(path: path, bytes: bytes, createNew: true)
+      error = nil
+      return true
+    } catch {
+      self.error = "\(error)"
+      return false
     }
   }
 

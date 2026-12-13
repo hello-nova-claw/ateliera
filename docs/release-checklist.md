@@ -26,7 +26,8 @@ Do these once, before the first build goes to App Review.
 - [ ] **Review notes for App Review:**
   - The app has no account and needs no login.
   - The developer collects nothing. Entries stay on the device, or in the user's own iCloud Drive if they keep the vault there.
-  - Data leaves the device only through Apple services and the user's own actions: place names and coordinates go to Apple's geocoder, the vault syncs through the user's iCloud Drive, the user can export or share a backup, and links the user taps open in their browser.
+  - Data leaves the device only through Apple services and the user's own actions: place names and coordinates go to Apple's geocoder, the vault syncs through the user's iCloud Drive, the user can export or share a backup, links the user taps open in their browser, and the user can send an entry to a memory service they run or subscribe to.
+  - Sharing with a memory service is optional and off until the user connects their own (Settings > Your memory). Each entry is previewed, with its destination, and sent only when the user confirms it. The app includes no account or key for such a service. Give App Review a throwaway workspace and key to try it with.
   - Health access is read-only menstrual flow, used on the device, never written to the vault or sent anywhere. Check that #165 is closed, so nothing derived from Health is stored.
   - Cycle days and phases are estimates, not medical advice.
   - The on-device model words the season and never sees journal text, cycle data or birth details.
