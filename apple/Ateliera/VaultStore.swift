@@ -1131,7 +1131,7 @@ final class VaultStore {
 
   /// Writes bytes to a vault path that must not exist yet. False on failure (with `error`
   /// set). Like `writeRawFile`, does NOT reload the note list.
-  func createRawFile(path: String, bytes: Data) -> Bool {
+  @MainActor func createRawFile(path: String, bytes: Data) -> Bool {
     guard let vault else {
       error = "Choose a Studio folder first."
       return false
