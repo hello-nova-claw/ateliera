@@ -1175,7 +1175,8 @@ private struct NoteEditView: View {
             Button {
               // The room list may have changed since this note was opened.
               aiAccess = AiAccessStore(store: store).config
-              sharing = SharePreview(entry: MemoryEntry(note: note, access: aiAccess))
+              sharing = SharePreview(
+                note: note, entry: MemoryEntry(note: note, access: aiAccess))
             } label: {
               Label("Share with my agents", systemImage: "arrow.up.forward.circle")
                 .font(StudioFont.control).foregroundStyle(theme.link)
@@ -1238,8 +1239,8 @@ private struct NoteEditView: View {
       .sheet(item: $sharing) { preview in
         if let connection = memory.connection {
           ShareEntryView(
-            memory: memory, connection: connection, entry: preview.entry, noteId: note.id,
-            path: editable.path, onClose: { sharing = nil }
+            memory: memory, connection: connection, shown: preview, path: editable.path,
+            onClose: { sharing = nil }
           )
           .studioTheme(theme)
         }

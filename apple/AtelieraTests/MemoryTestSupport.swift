@@ -96,20 +96,23 @@ final class StubMemory: MemoryService {
   var shareFailure: ShareFailure?
   /// Runs where the real service has made the session but not yet sent the entry.
   var beforeSending: @MainActor () -> Void = {}
+  /// Runs where the entry has arrived and the app doesn't know yet.
+  var afterSending: @MainActor () -> Void = {}
   var deleteError: MemoryError?
 
   func names(in account: MemoryAccount) async throws -> [String] { [] }
   func share(
     _ entry: MemoryEntry, as session: String, with connection: MemoryConnection,
-    ifStillAllowed allowed: @MainActor @Sendable () -> Bool
+    lastCheck: @MainActor @Sendable () -> MemoryError?
   ) async throws {
     calls += 1
     await beforeSending()
-    guard await allowed() else {
-      throw ShareFailure(reason: .keptFromAi, remains: .emptySession)
+    if let reason = await lastCheck() {
+      throw ShareFailure(reason: reason, remains: .emptySession)
     }
     if let shareFailure { throw shareFailure }
     copies[session] = entry
+    await afterSending()
   }
   func delete(_ session: String, from account: MemoryAccount) async throws {
     calls += 1

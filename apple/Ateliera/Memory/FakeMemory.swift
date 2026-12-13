@@ -30,7 +30,7 @@ final class FakeMemory: MemoryService, ConnectionVault {
   }
   func share(
     _ entry: MemoryEntry, as session: String, with connection: MemoryConnection,
-    ifStillAllowed allowed: @MainActor @Sendable () -> Bool
+    lastCheck: @MainActor @Sendable () -> MemoryError?
   ) async throws {}
   func delete(_ session: String, from account: MemoryAccount) async throws {}
 

@@ -39,17 +39,26 @@ final class MemoryStoreTests: XCTestCase {
       defaults: defaults)
   }
 
+  private func note(_ setup: Setup) throws -> StudioNote {
+    try XCTUnwrap(setup.store.beginEdit(path: setup.path)).note
+  }
+
   private func entry(_ setup: Setup) throws -> MemoryEntry {
-    let note = try XCTUnwrap(setup.store.beginEdit(path: setup.path)).note
-    return try XCTUnwrap(MemoryFixture.entry(note))
+    try XCTUnwrap(MemoryFixture.entry(note(setup)))
+  }
+
+  /// Previews the note as it is saved, and sends that.
+  private func share(_ setup: Setup) async throws {
+    try await setup.memory.share(entry(setup), of: note(setup), from: setup.path)
   }
 
   private func assertShareThrows(
-    _ expected: MemoryError, _ setup: Setup, line: UInt = #line
+    _ expected: MemoryError, _ setup: Setup, showing note: StudioNote? = nil, line: UInt = #line
   ) async throws {
-    let entry = try entry(setup)
+    let note = try note ?? self.note(setup)
+    let entry = try XCTUnwrap(MemoryFixture.entry(note))
     do {
-      try await setup.memory.share(entry, from: setup.path)
+      try await setup.memory.share(entry, of: note, from: setup.path)
       XCTFail("Expected \(expected)", line: line)
     } catch {
       XCTAssertEqual(error as? MemoryError, expected, line: line)
@@ -68,7 +77,7 @@ final class MemoryStoreTests: XCTestCase {
   func testSharingSendsTheEntryAndRecordsItWithoutItsTextOrTheKey() async throws {
     let setup = try makeSetup()
     let entry = try entry(setup)
-    try await setup.memory.share(entry, from: setup.path)
+    try await share(setup)
     XCTAssertEqual(Array(setup.service.copies.values), [entry])
 
     setup.memory.loadRecord()
@@ -85,7 +94,7 @@ final class MemoryStoreTests: XCTestCase {
 
   func testTheRecordIsExported() async throws {
     let setup = try makeSetup()
-    try await setup.memory.share(entry(setup), from: setup.path)
+    try await share(setup)
     let plan = VaultExporter.plan(store: setup.store)
     XCTAssertTrue("\(plan)".contains(ShareRecord.path))
   }
@@ -102,14 +111,8 @@ final class MemoryStoreTests: XCTestCase {
     let editable = try XCTUnwrap(setup.store.beginEdit(path: setup.path))
     var note = editable.note
     note.privacy.keptFromAi = true
-    let stale = try entry(setup)
     XCTAssertTrue(setup.store.saveEdit(editable, updatedNote: note))
-    do {
-      try await setup.memory.share(stale, from: setup.path)
-      XCTFail("Expected the share to be refused")
-    } catch {
-      XCTAssertEqual(error as? MemoryError, .keptFromAi)
-    }
+    try await assertShareThrows(.keptFromAi, setup, showing: editable.note)
     XCTAssertEqual(setup.service.calls, 0)
   }
 
@@ -131,6 +134,63 @@ final class MemoryStoreTests: XCTestCase {
     XCTAssertEqual(setup.memory.shared, [])
   }
 
+  // The room is only on the draft, so the saved note alone looks open.
+  func testARoomAddedToTheDraftAndClosedSinceIsNotSent() async throws {
+    let setup = try makeSetup()
+    var draft = try note(setup)
+    draft.rooms.append("wisdom-library")
+    setup.service.beforeSending = {
+      XCTAssertTrue(
+        AiAccessStore(store: setup.store).setRoom("wisdom-library", keptFromAi: true))
+    }
+    try await assertShareThrows(.keptFromAi, setup, showing: draft)
+    XCTAssertTrue(setup.service.copies.isEmpty)
+    let calls = setup.service.calls
+    try await assertShareThrows(.keptFromAi, setup, showing: draft)
+    XCTAssertEqual(setup.service.calls, calls, "Refused before the memory was reached")
+  }
+
+  // Another app moved the entry and put a different, open one in its place.
+  func testAnotherNoteInItsPlaceDoesNotLetItBeSent() async throws {
+    let setup = try makeSetup()
+    let shown = try note(setup)
+    func replaceIt() {
+      let file = setup.dir.appendingPathComponent(setup.path)
+      let text = try? String(contentsOf: file, encoding: .utf8)
+      try? text?.replacingOccurrences(of: shown.id, with: "another-note")
+        .write(to: file, atomically: true, encoding: .utf8)
+    }
+    setup.service.beforeSending = replaceIt
+    try await assertShareThrows(.entryMoved, setup, showing: shown)
+    XCTAssertNotEqual(try note(setup).id, shown.id)
+    XCTAssertTrue(setup.service.copies.isEmpty)
+    let calls = setup.service.calls
+    try await assertShareThrows(.entryMoved, setup, showing: shown)
+    XCTAssertEqual(setup.service.calls, calls, "Refused before the memory was reached")
+  }
+
+  // Another device found no copy to delete yet, so it only took the entry off the list.
+  func testAShareStoppedElsewhereMeanwhileIsNotLeftInTheMemory() async throws {
+    for arrived in [false, true] {
+      let setup = try makeSetup()
+      let stop: @MainActor () -> Void = {
+        XCTAssertNotNil(
+          setup.store.writeRawFile(
+            path: ShareRecord.path, text: ShareRecord.serialize([]) ?? "",
+            expectedHash: setup.store.readRawFile(path: ShareRecord.path)?.hash, createNew: false))
+      }
+      if arrived { setup.service.afterSending = stop } else { setup.service.beforeSending = stop }
+      try await assertShareThrows(.stoppedElsewhere, setup)
+      XCTAssertTrue(setup.service.copies.isEmpty)
+      XCTAssertEqual(setup.memory.shared, [])
+
+      // If it can't be deleted, it goes back on the list, so it still can be later.
+      setup.service.deleteError = .unreachable
+      try await assertShareThrows(arrived ? .mayHaveArrived : .emptyCopyLeft, setup)
+      XCTAssertEqual(setup.memory.shared?.count, 1)
+    }
+  }
+
   func testAnUnreadableRecordStopsSharingAndIsLeftAlone() async throws {
     let setup = try makeSetup()
     XCTAssertNotNil(
@@ -143,9 +203,9 @@ final class MemoryStoreTests: XCTestCase {
 
   func testSharingAgainReplacesTheCopy() async throws {
     let setup = try makeSetup()
-    try await setup.memory.share(entry(setup), from: setup.path)
+    try await share(setup)
     let first = try XCTUnwrap(setup.memory.shared?.first?.session)
-    try await setup.memory.share(entry(setup), from: setup.path)
+    try await share(setup)
     XCTAssertEqual(setup.service.copies.count, 1)
     XCTAssertNil(setup.service.copies[first])
     XCTAssertEqual(setup.memory.shared?.map(\.session), Array(setup.service.copies.keys))
@@ -153,7 +213,7 @@ final class MemoryStoreTests: XCTestCase {
 
   func testStoppingDeletesTheCopyThenTheRecord() async throws {
     let setup = try makeSetup()
-    try await setup.memory.share(entry(setup), from: setup.path)
+    try await share(setup)
     let copy = try XCTUnwrap(setup.memory.shared?.first)
     try await setup.memory.stopSharing(copy)
     XCTAssertTrue(setup.service.copies.isEmpty)
@@ -162,7 +222,7 @@ final class MemoryStoreTests: XCTestCase {
 
   func testAFailedDeleteLeavesTheEntryOnTheRecord() async throws {
     let setup = try makeSetup()
-    try await setup.memory.share(entry(setup), from: setup.path)
+    try await share(setup)
     let copy = try XCTUnwrap(setup.memory.shared?.first)
     setup.service.deleteError = .unreachable
     do {
@@ -209,7 +269,7 @@ final class MemoryStoreTests: XCTestCase {
   // A 404 from another workspace would look like the copy was already gone.
   func testACopyInAnotherWorkspaceIsNeverCalledDeleted() async throws {
     let setup = try makeSetup()
-    try await setup.memory.share(entry(setup), from: setup.path)
+    try await share(setup)
     let copy = try XCTUnwrap(setup.memory.shared?.first)
     try setup.memory.connect(MemoryFixture.connection(workspace: "orchard"))
     XCTAssertNil(setup.memory.current(copy.noteId))
@@ -229,7 +289,7 @@ final class MemoryStoreTests: XCTestCase {
   // ".." would turn deleting a copy into deleting the whole workspace.
   func testACopyAtelieraDidNotNameIsNotOnTheRecord() async throws {
     let setup = try makeSetup()
-    try await setup.memory.share(entry(setup), from: setup.path)
+    try await share(setup)
     let copy = try XCTUnwrap(setup.memory.shared?.first)
     let raw = try XCTUnwrap(setup.store.readRawFile(path: ShareRecord.path))
     for name in ["..", ".", "", "someone-elses-session", "ateliera-", "\(copy.session)/../.."] {
@@ -241,7 +301,7 @@ final class MemoryStoreTests: XCTestCase {
 
   func testForgettingACopyTakesItOffTheRecordAndSendsNothing() async throws {
     let setup = try makeSetup()
-    try await setup.memory.share(entry(setup), from: setup.path)
+    try await share(setup)
     let copy = try XCTUnwrap(setup.memory.shared?.first)
     try setup.memory.connect(MemoryFixture.connection(workspace: "orchard"))
     let calls = setup.service.calls
@@ -264,7 +324,7 @@ final class MemoryStoreTests: XCTestCase {
 
   func testDisconnectingForgetsTheKeyAndKeepsTheRecord() async throws {
     let setup = try makeSetup()
-    try await setup.memory.share(entry(setup), from: setup.path)
+    try await share(setup)
     try setup.memory.disconnect()
     XCTAssertNil(setup.vault.connection)
     XCTAssertNil(setup.memory.connection)
@@ -284,7 +344,7 @@ final class MemoryStoreTests: XCTestCase {
 
   func testTheKeyIsNeverInUserDefaultsOrTheVault() async throws {
     let setup = try makeSetup()
-    try await setup.memory.share(entry(setup), from: setup.path)
+    try await share(setup)
     XCTAssertFalse("\(setup.defaults.dictionaryRepresentation())".contains(MemoryFixture.key))
     let files = FileManager.default.enumerator(at: setup.dir, includingPropertiesForKeys: nil)
     while let file = files?.nextObject() as? URL {
@@ -316,7 +376,8 @@ final class MemoryStoreTests: XCTestCase {
   func testNoMessageCarriesTheKey() {
     let errors: [MemoryError] = [
       .keyRefused, .unreachable, .redirected, .rejected(status: 500), .connectionNotSaved,
-      .connectionNotRemoved, .noReply, .tooManyNames, .emptyCopyLeft,
+      .connectionNotRemoved, .noReply, .tooManyNames, .emptyCopyLeft, .entryMoved,
+      .stoppedElsewhere,
     ]
     for error in errors {
       XCTAssertFalse(error.message.contains(MemoryFixture.key))

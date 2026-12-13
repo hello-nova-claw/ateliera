@@ -55,11 +55,11 @@ struct MemoryConnection: Codable, Equatable {
 protocol MemoryService {
   /// Every name in the workspace, so the person can pick rather than type.
   func names(in account: MemoryAccount) async throws -> [String]
-  /// Asks `allowed` again right before the entry's text is sent, because reaching the memory
-  /// takes a while. Throws `ShareFailure`.
+  /// Runs `lastCheck` right before the entry's text is sent, because reaching the memory takes
+  /// a while, and sends nothing if it gives a reason not to. Throws `ShareFailure`.
   func share(
     _ entry: MemoryEntry, as session: String, with connection: MemoryConnection,
-    ifStillAllowed allowed: @MainActor @Sendable () -> Bool
+    lastCheck: @MainActor @Sendable () -> MemoryError?
   ) async throws
   /// Succeeds when the session is gone, including when it was already.
   func delete(_ session: String, from account: MemoryAccount) async throws
@@ -87,6 +87,8 @@ enum MemoryError: Error, Equatable {
   case tooManyNames
   case tooLong
   case keptFromAi
+  case entryMoved
+  case stoppedElsewhere
   case recordUnreadable
   case recordNotSaved
   case mayHaveArrived
@@ -125,6 +127,14 @@ enum MemoryError: Error, Equatable {
       return String(localized: "This entry is too long to share.")
     case .keptFromAi:
       return String(localized: "This entry is kept from AI, so it can't be shared.")
+    case .entryMoved:
+      return String(
+        localized:
+          "This entry isn't where it was when you opened it, so it wasn't sent. Open it again.")
+    case .stoppedElsewhere:
+      return String(
+        localized:
+          "Sharing was stopped from somewhere else while this was being sent, so it isn't shared.")
     case .recordUnreadable:
       return String(
         localized:

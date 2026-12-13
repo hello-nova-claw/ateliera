@@ -29,7 +29,7 @@ final class HonchoMemoryTests: XCTestCase {
       configuration: StubServer.start([.init(), .init(status: 201, body: "[]")]))
     let entry = try entry()
     try await memory.share(
-      entry, as: "ateliera-x", with: MemoryFixture.connection(), ifStillAllowed: { true })
+      entry, as: "ateliera-x", with: MemoryFixture.connection(), lastCheck: { nil })
 
     XCTAssertEqual(StubServer.seen.map(\.method), ["POST", "POST"])
     XCTAssertEqual(
@@ -75,7 +75,7 @@ final class HonchoMemoryTests: XCTestCase {
     note.extraFrontmatter = [("birth", .scalar("CANARY-birth")), ("home", .scalar("CANARY-home"))]
     let memory = HonchoMemory(configuration: StubServer.start([.init(), .init()]))
     try await memory.share(
-      entry(note), as: "ateliera-x", with: MemoryFixture.connection(), ifStillAllowed: { true })
+      entry(note), as: "ateliera-x", with: MemoryFixture.connection(), lastCheck: { nil })
     XCTAssertEqual(StubServer.seen.count, 2)
     for seen in StubServer.seen {
       let sent = "\(seen.url) \(seen.headers) \(String(bytes: seen.body, encoding: .utf8) ?? "")"
@@ -199,7 +199,7 @@ final class HonchoMemoryTests: XCTestCase {
     for (replies, expected) in cases {
       await assertThrows(expected, replies) {
         try await $0.share(
-          entry, as: "ateliera-x", with: connection, ifStillAllowed: { true })
+          entry, as: "ateliera-x", with: connection, lastCheck: { nil })
       }
     }
   }
@@ -210,7 +210,7 @@ final class HonchoMemoryTests: XCTestCase {
     await assertThrows(
       ShareFailure(reason: .keptFromAi, remains: .emptySession), [.init(), .init()]
     ) {
-      try await $0.share(entry, as: "ateliera-x", with: connection, ifStillAllowed: { false })
+      try await $0.share(entry, as: "ateliera-x", with: connection, lastCheck: { .keptFromAi })
     }
     XCTAssertEqual(StubServer.seen.map(\.url.lastPathComponent), ["sessions"])
   }

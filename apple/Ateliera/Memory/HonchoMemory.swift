@@ -51,7 +51,7 @@ final class HonchoMemory: MemoryService {
 
   func share(
     _ entry: MemoryEntry, as session: String, with connection: MemoryConnection,
-    ifStillAllowed allowed: @MainActor @Sendable () -> Bool
+    lastCheck: @MainActor @Sendable () -> MemoryError?
   ) async throws {
     guard entry.parts.count <= Self.messageLimit else {
       throw ShareFailure(reason: .tooLong, remains: .nothing)
@@ -72,8 +72,8 @@ final class HonchoMemory: MemoryService {
       throw Self.failure(error, ifItWorked: .emptySession, ifNot: .nothing)
     }
     // Last look before the entry's text goes.
-    guard await allowed() else {
-      throw ShareFailure(reason: .keptFromAi, remains: .emptySession)
+    if let reason = await lastCheck() {
+      throw ShareFailure(reason: reason, remains: .emptySession)
     }
     let messages = entry.parts.map {
       WireMessage(content: $0, peerId: connection.person, createdAt: written)

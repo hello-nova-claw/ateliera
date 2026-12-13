@@ -1,8 +1,11 @@
 import SwiftUI
 
-/// What the person is about to look at: the entry, or nothing that may be sent.
+/// What the person is about to look at: the note as it was on screen, and what may be sent
+/// of it.
 struct SharePreview: Identifiable {
   let id = UUID()
+  let note: StudioNote
+  /// Nil when the note is kept from AI or has no text, which leaves only taking it back.
   let entry: MemoryEntry?
 }
 
@@ -11,9 +14,7 @@ struct ShareEntryView: View {
   @Environment(\.studioTheme) private var theme
   let memory: MemoryStore
   let connection: MemoryConnection
-  /// Nil when the note is kept from AI or has no text, which leaves only taking it back.
-  let entry: MemoryEntry?
-  let noteId: String
+  let shown: SharePreview
   let path: String
   let onClose: () -> Void
 
@@ -28,12 +29,12 @@ struct ShareEntryView: View {
           if let done {
             Text(done).accessibilityIdentifier("share-done")
           } else {
-            if let entry {
+            if let entry = shown.entry {
               preview(entry)
             } else {
               Text("There's nothing to send. This entry is kept from AI, or it has no text.")
             }
-            if let copy = memory.current(noteId) { alreadyShared(copy) }
+            if let copy = memory.current(shown.note.id) { alreadyShared(copy) }
             if let problem { Text(problem).accessibilityIdentifier("share-problem") }
           }
         }
@@ -86,7 +87,7 @@ struct ShareEntryView: View {
         """)
       Button(working ? "Sending…" : "Send") {
         run(String(localized: "Shared with your agents.")) {
-          try await memory.share(entry, from: path)
+          try await memory.share(entry, of: shown.note, from: path)
         }
       }
       .buttonStyle(.bordered).tint(theme.inkStrong)
@@ -98,7 +99,7 @@ struct ShareEntryView: View {
   @ViewBuilder private func alreadyShared(_ copy: SharedEntry) -> some View {
     Section {
       LabeledContent("Shared", value: memoryDate(copy.sharedAt))
-      if entry != nil { Text("Sending it again replaces that copy.") }
+      if shown.entry != nil { Text("Sending it again replaces that copy.") }
       Button("Stop sharing", role: .destructive) {
         run(String(localized: "Deleted from your memory.")) {
           try await memory.stopSharing(copy)

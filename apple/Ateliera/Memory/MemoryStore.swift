@@ -76,7 +76,7 @@ import Observation
   }
 
   /// Sends an entry the person has just confirmed, in place of any copy already there.
-  func share(_ entry: MemoryEntry, from path: String) async throws {
+  func share(_ entry: MemoryEntry, of note: StudioNote, from path: String) async throws {
     guard let connection else { throw MemoryError.notConnected }
     // Checked again on what is saved, whatever the screen was showing: the note or its
     // room may have been closed since.
@@ -95,7 +95,7 @@ import Observation
 
     do {
       try await service.share(entry, as: copy.session, with: connection) {
-        self.openNote(at: path) != nil
+        self.openNote(at: path) == nil ? .keptFromAi : nil
       }
     } catch {
       let failure =
